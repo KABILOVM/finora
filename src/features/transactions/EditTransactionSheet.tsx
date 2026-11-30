@@ -168,6 +168,19 @@ function EditForm({ tx, wallets, categories, settings, pop, onClose, closing }: 
   const [debtAmount, setDebtAmount] = useState<Minor | null>(orig.debtAmountMinor ?? null);
   const formWalletCurrency = wallets.find((w) => w.id === c.form.walletId)?.currency;
   const crossDebt = orig.debtId !== null && debt !== null && formWalletCurrency !== undefined && formWalletCurrency !== debt.currency;
+  // Платёж с кошелька в другой валюте: пока его переносят на кошелёк в валюте долга, в поле суммы встаёт сумма в валюте долга
+  // (операция теперь проходит через кошелёк в этой валюте), а при возврате на прежний кошелёк — прежнее списание. Набранную руками сумму не трогаем.
+  const swappedToDebtAmount = useRef(false);
+  useEffect(() => {
+    if (orig.debtAmountMinor == null || debt === null || formWalletCurrency === undefined) return;
+    if (formWalletCurrency === debt.currency && !swappedToDebtAmount.current && c.form.amountMinor === orig.amountMinor) {
+      swappedToDebtAmount.current = true;
+      c.set({ amountMinor: orig.debtAmountMinor });
+    } else if (formWalletCurrency !== debt.currency && swappedToDebtAmount.current) {
+      swappedToDebtAmount.current = false;
+      if (c.form.amountMinor === orig.debtAmountMinor) c.set({ amountMinor: orig.amountMinor });
+    }
+  }, [c, debt, formWalletCurrency, orig.amountMinor, orig.debtAmountMinor]);
   // что станет с долгом после удаления: платёж — остаток пересчитается; выдача — сумма долга задана в самом долге
   const debtEffect =
     debtRole?.role === 'payment' || (debtRole === undefined && orig.debtId) // роль ещё читается — как раньше, про остаток

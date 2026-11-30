@@ -477,7 +477,7 @@ export function createDebtsRepo(ctx: RepoContext): DebtsRepo {
 
     async undoDelete(deletion) {
       const { debtId, mode } = deletion;
-      return writeTx(ctx, [db.debts, db.transactions, db.recurring_rules], async () => {
+      return writeTx(ctx, [db.debts, db.transactions, db.recurring_rules, db.wallets], async () => {
         const cur = await db.debts.get(debtId);
         if (!cur) throw new ValidationError('Долг не найден');
         if (cur.deletedAt === null) return cur; // уже возвращён
@@ -493,7 +493,10 @@ export function createDebtsRepo(ctx: RepoContext): DebtsRepo {
             if (t.deletedAt !== null || t.debtId !== null) continue; // с тех пор удалена или привязана к другому долгу
             // дописанную заметку убираем, только если её не меняли
             const note = noted.has(t.id) && t.note === autoNote ? '' : t.note;
-            const debtAmountMinor = deletion.debtAmounts?.[t.id] ?? null;
+            // сумма в валюте долга возвращается, только если кошелёк операции с тех пор не сменили на кошелёк в валюте долга
+            const wallet = await db.wallets.get(t.walletId);
+            const stored = deletion.debtAmounts?.[t.id] ?? null;
+            const debtAmountMinor = stored !== null && wallet !== undefined && wallet.currency !== cur.currency ? stored : null;
             await db.transactions.put(withDirtyGroups<LocalRow<Transaction>>('transactions', t, { ...t, debtId, debtAmountMinor, note, ...touch(ctx).fields }));
           }
         }

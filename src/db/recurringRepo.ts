@@ -110,11 +110,20 @@ export function createRecurringRepo(ctx: RepoContext): RecurringRepo {
   async function verify(d: RuleData, prev?: RecurringRule): Promise<RuleData> {
     const { wallet, toWallet } = await loadWallets(ctx, d, prev);
     await checkCategoryOf(ctx, d);
-    // Кошелёк плана в валюте долга сменили на кошелёк в валюте долга — сумма в валюте долга больше не нужна и снимается сама
     let dd = d;
-    if (d.debtId !== null && d.debtAmountMinor !== null && prev !== undefined && d.walletId !== prev.walletId) {
+    if (d.debtId !== null && d.debtAmountMinor !== null && prev !== undefined) {
       const debt = await db.debts.get(d.debtId);
-      if (debt && debt.currency === wallet.currency) dd = { ...d, debtAmountMinor: null };
+      if (d.debtId !== prev.debtId && d.debtAmountMinor === prev.debtAmountMinor) {
+        // План переведён на другой долг: прежняя сумма в валюте долга — в валюте прежнего долга. Остаётся, только если валюта та же;
+        // иначе снимается (и, если кошелёк в другой валюте, чем новый долг, репозиторий потребует сумму в валюте долга)
+        const was = prev.debtId === null ? undefined : await db.debts.get(prev.debtId);
+        if (!was || !debt || was.currency !== debt.currency) dd = { ...d, debtAmountMinor: null };
+      }
+      if (dd.debtAmountMinor !== null && d.walletId !== prev.walletId && debt && debt.currency === wallet.currency) {
+        // Кошелёк плана сменили на кошелёк в валюте долга — сумма в валюте долга больше не нужна и снимается сама, а сама сумма плана
+        // теперь в валюте кошелька: это прежняя сумма в валюте долга, если сумму плана в этой же правке не меняли
+        dd = { ...d, debtAmountMinor: null, ...(d.amountMinor === prev.amountMinor ? { amountMinor: d.debtAmountMinor } : {}) };
+      }
     }
     await checkDebtLink(ctx, dd, wallet, prev ? { debtId: prev.debtId } : undefined);
     const full: RuleData = { ...dd, toAmountMinor: resolveToAmount(dd, wallet, toWallet) };

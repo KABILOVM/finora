@@ -145,6 +145,20 @@ describe('правка операции по долгу', () => {
     expect(await row(td, ids.crossPay)).toMatchObject({ walletId: ids.usd, amountMinor: 5_000, debtAmountMinor: null });
   });
 
+  it('перенос на кошелёк в валюте долга без перенабора суммы: в поле встаёт сумма в валюте долга (50 $), а не списание в сомони; обратно — списание', async () => {
+    const { td, ids, onClose } = await openEdit((i) => i.crossPay);
+    await pickWallet('Доллары · USD');
+    await waitFor(() => expect(amountField().value).toBe('50'));
+    await pickWallet('Наличные · TJS');
+    await waitFor(() => expect(amountField().value).toBe('545'));
+    await pickWallet('Доллары · USD');
+    await waitFor(() => expect(amountField().value).toBe('50'));
+    await save();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(await row(td, ids.crossPay)).toMatchObject({ walletId: ids.usd, amountMinor: 5_000, debtAmountMinor: null });
+    expect((await stateOf(td, ids.usdDebt)).remainingMinor).toBe(5_000);
+  });
+
   it('кошелёк в той же валюте менять можно: связь остаётся', async () => {
     const { td, ids, onClose } = await openEdit((i) => i.payment);
     await pickWallet('Карта · TJS');

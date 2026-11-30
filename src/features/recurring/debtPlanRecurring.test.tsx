@@ -547,3 +547,36 @@ describe('«Провести» на «Главной» для плана в чу
     expect(await postedBy(td, ids.plan)).toHaveLength(0);
   });
 });
+
+describe('«Пропущенные»: «Вернуть» дату плана в валюте долга', () => {
+  /** План $100 с «Наличных» (TJS) с устаревшей оценкой списания 1 000 с.; прошлая дата пропущена. Курс из таблицы: 1 $ = 10,9 с. */
+  async function openSkippedCross() {
+    const ids = {} as Ids;
+    const td = opsDeps([table()], {
+      setup: async (s) => {
+        const cash = (await s.db.wallets.toArray()).find((w) => w.name === 'Наличные')!.id;
+        const debt = await s.debts.create({ direction: 'borrowed', counterparty: 'Банк', principalMinor: 30_000, currency: 'USD', openedOn: day(-60) });
+        const plan = await s.recurring.create({
+          kind: 'expense', walletId: cash, amountMinor: 100_000, debtAmountMinor: 10_000, frequency: 'monthly', startOn: day(-45), debtId: debt.id, note: CROSS_PLAN,
+        });
+        Object.assign(ids, { cash, debt: debt.id, plan: plan.id });
+        await s.transactions.skipOccurrence(plan.id, day(-45));
+      },
+    });
+    await showApp(<RecurringPage />, td, '/recurring');
+    await findByRole('heading', { name: 'Регулярные платежи', level: 1 });
+    await waitFor(() => expect(screen.queryByText('Загрузка…')).toBeNull());
+    await user.click(await waitFor(() => screen.getByRole('button', { name: /^Пропущенные · / })));
+    return { td, ids };
+  }
+
+  it('списание пересчитано по курсу на сегодня (100 $ → 1 090 с.), а не оставлено по оценке плана (1 000 с.); сумма в $ и остаток долга те же', async () => {
+    const { td, ids } = await openSkippedCross();
+    await user.click(await waitFor(() => screen.getByRole('button', { name: /^Вернуть платёж: / })));
+    await waitFor(() => expect(screen.getByText(/Платёж возвращён и записан в операции/)).toBeInTheDocument());
+    const rows = await postedBy(td, ids.plan);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ amountMinor: 109_000, debtAmountMinor: 10_000, debtId: ids.debt });
+    expect((await stateOf(storeOf(td), ids.debt)).remainingMinor).toBe(20_000);
+  });
+});

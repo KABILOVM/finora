@@ -208,3 +208,73 @@ describe('регулярный платёж: смена кошелька', () =>
     await expect(store.recurring.update(r.id, { debtAmountMinor: 10_000 })).rejects.toThrow(/сумма в валюте долга не нужна/i);
   });
 });
+
+/**
+ * Итоговое ревью: «сумма в валюте долга исчезает» не должна оставлять в операции или плане число из чужой валюты.
+ * Когда кошелёк меняют на кошелёк в валюте долга, сумма в валюте долга становится суммой самой операции/плана.
+ */
+describe('смена кошелька на кошелёк в валюте долга (итоговое ревью)', () => {
+  it('операция: без своей суммы в правке сумма в валюте долга становится суммой операции, а не прежнее списание в сомони', async () => {
+    const { store, usd, debt, pay } = await setup();
+    const t = await pay(); // 115 000 дирамов = 10 000 центов
+    const moved = await store.transactions.update(t.id, { walletId: usd.id, fx: { rate: 11, source: 'manual' } });
+    expect(moved).toMatchObject({ walletId: usd.id, amountMinor: 10_000, debtAmountMinor: null });
+    const state = computeDebtState(debt, await store.db.transactions.toArray(), await store.db.wallets.toArray());
+    expect(state).toMatchObject({ paidMinor: 10_000, remainingMinor: 0, issues: [] });
+  });
+
+  it('операция: сумма, переданная в той же правке, остаётся как есть', async () => {
+    const { store, usd, pay } = await setup();
+    const t = await pay();
+    const moved = await store.transactions.update(t.id, { walletId: usd.id, amountMinor: 9_000, fx: { rate: 11, source: 'manual' } });
+    expect(moved).toMatchObject({ walletId: usd.id, amountMinor: 9_000, debtAmountMinor: null });
+  });
+
+  it('план: перенос на кошелёк в валюте долга без правки суммы — сумма плана становится суммой в валюте долга', async () => {
+    const { store, cash, usd, debt } = await setup();
+    const r = await store.recurring.create({ kind: 'expense', walletId: cash.id, amountMinor: 115_000, debtAmountMinor: 10_000, debtId: debt.id, frequency: 'monthly', startOn: day });
+    const moved = await store.recurring.update(r.id, { walletId: usd.id });
+    expect(moved).toMatchObject({ walletId: usd.id, amountMinor: 10_000, debtAmountMinor: null });
+  });
+
+  it('план: смена долга на долг в другой валюте не оставляет прежнюю сумму в валюте долга (она не доллары)', async () => {
+    const { store, cash, debt } = await setup();
+    const r = await store.recurring.create({ kind: 'expense', walletId: cash.id, amountMinor: 115_000, debtAmountMinor: 10_000, debtId: debt.id, frequency: 'monthly', startOn: day });
+    const eur = await store.debts.create({ direction: 'borrowed', counterparty: 'Ева', principalMinor: 50_000, currency: 'EUR', openedOn: '2026-10-01' });
+    await expect(store.recurring.update(r.id, { debtId: eur.id })).rejects.toThrow(/укажите сумму в валюте долга/);
+    const tjs = await store.debts.create({ direction: 'borrowed', counterparty: 'Бек', principalMinor: 500_000, currency: 'TJS', openedOn: '2026-10-01' });
+    expect(await store.recurring.update(r.id, { debtId: tjs.id })).toMatchObject({ debtId: tjs.id, amountMinor: 115_000, debtAmountMinor: null });
+  });
+
+  it('план: смена долга на другой долг в той же валюте сумму в валюте долга оставляет', async () => {
+    const { store, cash, debt } = await setup();
+    const r = await store.recurring.create({ kind: 'expense', walletId: cash.id, amountMinor: 115_000, debtAmountMinor: 10_000, debtId: debt.id, frequency: 'monthly', startOn: day });
+    const other = await store.debts.create({ direction: 'borrowed', counterparty: 'Дилшод', principalMinor: 20_000, currency: 'USD', openedOn: '2026-10-01' });
+    expect(await store.recurring.update(r.id, { debtId: other.id })).toMatchObject({ debtId: other.id, amountMinor: 115_000, debtAmountMinor: 10_000 });
+  });
+
+  it('отмена удаления долга: если кошелёк операции с тех пор сменили на кошелёк в валюте долга, сумма в валюте долга не возвращается', async () => {
+    const { store, usd, debt, pay } = await setup();
+    const t = await pay();
+    const deletion = await store.debts.softDelete(debt.id, 'keep-operations');
+    await store.transactions.update(t.id, { walletId: usd.id, amountMinor: 10_000, fx: { rate: 11, source: 'manual' } });
+    await store.debts.undoDelete(deletion);
+    expect(await store.db.transactions.get(t.id)).toMatchObject({ debtId: debt.id, walletId: usd.id, amountMinor: 10_000, debtAmountMinor: null });
+  });
+});
+
+describe('резервная копия: сумма в валюте долга при совпадающих валютах (итоговое ревью)', () => {
+  it('копия с такой операцией и таким планом загружается, лишняя сумма в валюте долга снимается (как её и так не учитывает остаток долга)', async () => {
+    const { store, cash, usd, debt, pay } = await setup();
+    const t = await pay();
+    const r = await store.recurring.create({ kind: 'expense', walletId: cash.id, amountMinor: 115_000, debtAmountMinor: 10_000, debtId: debt.id, frequency: 'monthly', startOn: day });
+    const file = JSON.parse(JSON.stringify(await exportBackup(store))) as { transactions: Record<string, unknown>[]; recurringRules: Record<string, unknown>[] };
+    // состояние, которое оставляет старое приложение, пока человек «чинит» кошелёк платежа: кошелёк в валюте долга, лишняя сумма осталась
+    for (const row of file.transactions) if (row['id'] === t.id) row['walletId'] = usd.id;
+    for (const row of file.recurringRules) if (row['id'] === r.id) row['walletId'] = usd.id;
+    const other = await makeStore({ factory: new IDBFactory() });
+    await importBackup(other, file as never);
+    expect(await other.db.transactions.get(t.id)).toMatchObject({ walletId: usd.id, amountMinor: 115_000, debtAmountMinor: null });
+    expect(await other.db.recurring_rules.get(r.id)).toMatchObject({ walletId: usd.id, debtAmountMinor: null });
+  });
+});

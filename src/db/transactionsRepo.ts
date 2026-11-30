@@ -597,9 +597,12 @@ export function createTransactionsRepo(ctx: RepoContext): TransactionsRepo {
         const walletChanged = fields.walletId !== cur.walletId;
         const kindChanged = fields.kind !== cur.kind;
         if (fields.debtId !== null && walletChanged && clean.debtAmountMinor === undefined && fields.debtAmountMinor !== null) {
-          // кошелёк сменили на кошелёк в валюте долга — сумма в валюте долга больше не нужна и очищается сама
+          // кошелёк сменили на кошелёк в валюте долга — сумма в валюте долга больше не нужна и очищается сама; а сама операция теперь
+          // проходит через кошелёк в этой валюте, поэтому её сумма — прежняя сумма в валюте долга (не списание в чужой валюте)
           const debt = await db.debts.get(fields.debtId);
-          if (debt && debt.currency === wallet.currency) fields = { ...fields, debtAmountMinor: null };
+          if (debt && debt.currency === wallet.currency) {
+            fields = { ...fields, debtAmountMinor: null, ...(clean.amountMinor === undefined ? { amountMinor: fields.debtAmountMinor } : {}) };
+          }
         }
         const debtAmountChanged = fields.debtAmountMinor !== (cur.debtAmountMinor ?? null);
         if (fields.debtId !== null && (fields.debtId !== (cur.debtId ?? null) || walletChanged || kindChanged || debtAmountChanged)) {

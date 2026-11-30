@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RateLookup } from '@/rates/types';
-import { fxViewFor, needsFx, pairText, pickAutoRate, resolveFxInput } from './fx';
+import { fxViewFor, needsFx, pairText, pickAutoRate, resolveFxInput, restoredCrossDebit } from './fx';
 
 const lookup = (over: Partial<RateLookup> = {}): RateLookup => ({
   rate: 10.9,
@@ -112,5 +112,32 @@ describe('fxViewFor / resolveFxInput: курс в окнах «Провести�
 describe('pairText', () => {
   it('«USD → TJS»', () => {
     expect(pairText('USD', 'TJS')).toBe('USD → TJS');
+  });
+});
+
+describe('restoredCrossDebit: «Вернуть» пропущенную дату плана в валюте долга', () => {
+  const usdDebt = { currency: 'USD' };
+  const tjs = { currency: 'TJS' };
+  const rates = (l: RateLookup | null) => () => l;
+
+  it('списание заново по курсу на сегодня: 100 $ × 10,9 = 1 090 с.', () => {
+    expect(restoredCrossDebit({ debtAmountMinor: 10_000 }, usdDebt, tjs, rates(lookup()))).toEqual({ kind: 'repriced', amountMinor: 109_000 });
+  });
+
+  it('курс устарел, введён вручную в операции или не найден — пересчёта нет, об этом нужно сказать', () => {
+    expect(restoredCrossDebit({ debtAmountMinor: 10_000 }, usdDebt, tjs, rates(lookup({ stale: true })))).toEqual({ kind: 'no-rate' });
+    expect(restoredCrossDebit({ debtAmountMinor: 10_000 }, usdDebt, tjs, rates(lookup({ entered: true })))).toEqual({ kind: 'no-rate' });
+    expect(restoredCrossDebit({ debtAmountMinor: 10_000 }, usdDebt, tjs, rates(null))).toEqual({ kind: 'no-rate' });
+  });
+
+  it('«Свой курс» из Настроек годится', () => {
+    expect(restoredCrossDebit({ debtAmountMinor: 10_000 }, usdDebt, tjs, rates(lookup({ rate: 11, manual: true })))).toEqual({ kind: 'repriced', amountMinor: 110_000 });
+  });
+
+  it('не план в валюте долга (нет суммы в валюте долга, кошелёк в валюте долга, нет долга или кошелька) — null', () => {
+    expect(restoredCrossDebit({ debtAmountMinor: null }, usdDebt, tjs, rates(lookup()))).toBeNull();
+    expect(restoredCrossDebit({ debtAmountMinor: 10_000 }, usdDebt, usdDebt, rates(lookup()))).toBeNull();
+    expect(restoredCrossDebit({ debtAmountMinor: 10_000 }, undefined, tjs, rates(lookup()))).toBeNull();
+    expect(restoredCrossDebit({ debtAmountMinor: 10_000 }, usdDebt, undefined, rates(lookup()))).toBeNull();
   });
 });
