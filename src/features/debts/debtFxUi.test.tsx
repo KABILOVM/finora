@@ -145,6 +145,9 @@ describe('курс займа в форме нового долга', () => {
     const td = await showDebts();
     await open();
     choose('Валюта', 'USD — Доллар США');
+    // с движением денег у выдачи свой курс в снимке операции, поле нужно только долгу «на бумаге»
+    expect(loanField()).toBeNull();
+    await user.click(screen.getByRole('checkbox', { name: 'Записать движение денег' }));
     await waitFor(() => expect(loanField()?.value).toBe('10,9'));
     await fill('Джон', '20');
     expect((await storeOf(td).db.debts.toArray())[0]).toMatchObject({ currency: 'USD', loanFxRate: 10.9, loanFxBase: 'TJS' });
@@ -154,6 +157,7 @@ describe('курс займа в форме нового долга', () => {
     const td = await showDebts();
     await open();
     choose('Валюта', 'USD — Доллар США');
+    await user.click(screen.getByRole('checkbox', { name: 'Записать движение денег' }));
     await waitFor(() => expect(loanField()?.value).toBe('10,9'));
     await user.clear(loanField()!);
     await fill('Джон', '20');

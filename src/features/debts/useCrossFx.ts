@@ -31,11 +31,25 @@ interface Store {
   typed: string | null;
 }
 
+export interface UseCrossFxOptions {
+  /**
+   * true — сумма в валюте долга живёт снаружи (главное поле экрана), третий аргумент — её ТЕКУЩЕЕ значение при каждом рендере, а
+   * списание пересчитывается за ней по курсу. false (по умолчанию) — третий аргумент только начальное значение, сумму правит edit().
+   */
+  controlled?: boolean;
+}
+
 /**
  * Состояние трёх полей платежа с кошелька в другой валюте (см. crossFx.ts). Курс по умолчанию — из сервиса курсов; нет курса совсем —
  * человек вводит курс или сумму списания сам (ввод денег от сети не зависит). Курс, введённый там, где его нет, запоминается.
  */
-export function useCrossFx(debtCurrency: CurrencyCode, wallet: Pick<Wallet, 'currency'> | undefined, initialDebtMinor: Minor | null = null): CrossFx {
+export function useCrossFx(
+  debtCurrency: CurrencyCode,
+  wallet: Pick<Wallet, 'currency'> | undefined,
+  initialDebtMinor: Minor | null = null,
+  opts: UseCrossFxOptions = {},
+): CrossFx {
+  const controlled = opts.controlled === true;
   const { getRate } = useRates();
   const rateService = useRateService();
   const walletCurrency = wallet?.currency;
@@ -52,12 +66,20 @@ export function useCrossFx(debtCurrency: CurrencyCode, wallet: Pick<Wallet, 'cur
   const normalize = (s: Store): Store =>
     s.key === key ? s : { key, base: { debtMinor: s.base.debtMinor, walletMinor: null, rate: null }, owner: 'service', typed: null };
   const cur = normalize(store);
-  const derive = (s: Store): CrossFxState =>
-    s.owner === 'service' && c !== null ? initialCrossFx(s.base.debtMinor, serviceRate, c) : s.base;
+  const derive = (s: Store): CrossFxState => {
+    if (c === null) return controlled ? { ...s.base, debtMinor: initialDebtMinor } : s.base;
+    if (s.owner === 'service') return initialCrossFx(controlled ? initialDebtMinor : s.base.debtMinor, serviceRate, c);
+    // курс или списание заданы человеком, а сумма долга снаружи изменилась: списание пересчитывается по заданному курсу
+    return controlled && s.base.debtMinor !== initialDebtMinor ? applyCrossFxEdit(s.base, { field: 'debt', minor: initialDebtMinor }, c) : s.base;
+  };
   const state = derive(cur);
 
   const apply = (e: CrossFxEdit, typed?: string | null) => {
-    if (c === null) return;
+    if (c === null) {
+      // кошелька ещё нет: запоминаем только сумму долга, чтобы списание посчиталось, когда он появится
+      if (e.field === 'debt' && !controlled) setStore((prev) => ({ ...normalize(prev), base: { ...normalize(prev).base, debtMinor: e.minor } }));
+      return;
+    }
     setStore((prev) => {
       const from = normalize(prev);
       const next = applyCrossFxEdit(derive(from), e, c);

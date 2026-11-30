@@ -19,6 +19,7 @@ import { ruDateShort, TOP_UP_ACTION, TOP_UP_AMOUNT_LABEL } from './debtText';
 import { DayField, DueField } from './DebtDates';
 import { DebtMoneySection } from './DebtMoneySection';
 import { planEndFor } from './payoff';
+import { useCrossFx } from './useCrossFx';
 import { useWalletFx } from './useWalletFx';
 
 export interface TopUpSheetProps {
@@ -49,7 +50,7 @@ export function TopUpSheet({ debt, state, base, onClose }: TopUpSheetProps) {
   const [dueOn, setDueOn] = useState<IsoDate>(() => (dueRefreshed ? addDays(todayLocal(), 30) : (debt.dueOn ?? addDays(todayLocal(), 30))));
   const [extend, setExtend] = useState(true);
   const [note, setNote] = useState('');
-  const [errors, setErrors] = useState<TopUpFormErrors & { form?: string; rate?: string }>({});
+  const [errors, setErrors] = useState<TopUpFormErrors & { form?: string; rate?: string; cross?: string }>({});
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const txId = useRef(newId());
@@ -70,16 +71,22 @@ export function TopUpSheet({ debt, state, base, onClose }: TopUpSheetProps) {
   const extendTo = plan && plan.endOn !== null && planEnd !== null && planEnd > plan.endOn ? planEnd : null;
 
   const pop = usePopularity();
-  const candidates = (wallets ?? []).filter((w) => w.currency === debt.currency);
+  const candidates = wallets ?? [];
+  const sameCurrency = candidates.filter((w) => w.currency === debt.currency);
   const defaultWalletId = settings?.defaultWalletId ?? null;
+  // по умолчанию — кошелёк валюты долга; нет такого — любой (сумма пересчитается по курсу)
   const walletId =
     candidates.find((w) => w.id === walletPick)?.id ??
+    sameCurrency.find((w) => w.id === defaultWalletId)?.id ??
+    sameCurrency[0]?.id ??
     candidates.find((w) => w.id === defaultWalletId)?.id ??
     candidates[0]?.id ??
     null;
   const moneyOn = wanted && candidates.length > 0 && walletId !== null;
   const wallet = candidates.find((w) => w.id === walletId);
   const fx = useWalletFx(moneyOn ? wallet?.currency : undefined, base);
+  const cross = moneyOn && wallet !== undefined && wallet.currency !== debt.currency;
+  const crossFx = useCrossFx(debt.currency, wallet, amount, { controlled: true });
 
   if (wallets === undefined || settings === undefined || pop === undefined) return null;
 
@@ -98,6 +105,8 @@ export function TopUpSheet({ debt, state, base, onClose }: TopUpSheetProps) {
     const dueChanged = newDue !== debt.dueOn;
     const v = validateTopUp({ amountMinor: amount, moneyOn, walletId, date, note, openedOn: debt.openedOn, hasDue: hasDue && dueChanged, dueOn });
     if (!v.ok || amount === null) return setErrors(v.errors);
+    const crossResolved = cross ? crossFx.resolve() : null;
+    if (crossResolved !== null && !crossResolved.ok) return setErrors({ cross: crossResolved.error });
     let resolved: ReturnType<typeof fx.resolve> | null = null;
     if (moneyOn) {
       resolved = fx.resolve();
@@ -117,10 +126,16 @@ export function TopUpSheet({ debt, state, base, onClose }: TopUpSheetProps) {
         ...(extendTo !== null && extend && plan ? { extendPlan: { ruleId: plan.id, endOn: extendTo } } : {}),
         movement:
           moneyOn && walletId !== null
-            ? { walletId, txId: txId.current, ...(resolved?.ok && resolved.fx ? { fx: resolved.fx } : {}) }
+            ? {
+                walletId,
+                txId: txId.current,
+                ...(resolved?.ok && resolved.fx ? { fx: resolved.fx } : {}),
+                ...(crossResolved?.ok ? { walletAmountMinor: crossResolved.walletMinor } : {}),
+              }
             : null,
       });
       if (resolved?.ok) resolved.remember();
+      if (crossResolved?.ok) crossResolved.remember();
       const extended = extendTo !== null && extend && plan ? ` План платежей продлён до ${ruDateShort(extendTo)}.` : '';
       toast.success(`${moneyOn ? 'Добавлено к долгу, деньги учтены в кошельке.' : 'Добавлено к долгу «на бумаге».'}${extended}`);
       onClose();
@@ -264,6 +279,8 @@ export function TopUpSheet({ debt, state, base, onClose }: TopUpSheetProps) {
           fx={fx}
           fxError={errors.rate}
           walletError={errors.wallet}
+          crossFx={crossFx}
+          crossError={errors.cross}
         />
       </div>
     </Sheet>

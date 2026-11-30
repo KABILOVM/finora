@@ -92,3 +92,32 @@ describe('useCrossFx: три поля платежа в чужой валюте'
     expect(result.current.state.rate).toBeNull();
   });
 });
+
+describe('useCrossFx: сумма в валюте долга задаётся снаружи (controlled)', () => {
+  it('списание следует за внешней суммой по курсу; правка курса и списания пользователем остаётся при смене суммы', async () => {
+    const s = await service();
+    let debt: number | null = 10_000;
+    const { result, rerender } = renderHook(() => useCrossFx('USD', { currency: 'TJS' }, debt, { controlled: true }), { wrapper: wrapperOf(s) });
+    expect(result.current.state).toEqual({ debtMinor: 10_000, walletMinor: 109_500, rate: 10.95 });
+    debt = 20_000;
+    rerender();
+    expect(result.current.state).toEqual({ debtMinor: 20_000, walletMinor: 219_000, rate: 10.95 });
+    act(() => result.current.setRateText('11'));
+    expect(result.current.state).toEqual({ debtMinor: 20_000, walletMinor: 220_000, rate: 11 });
+    debt = 10_000;
+    rerender();
+    expect(result.current.state).toEqual({ debtMinor: 10_000, walletMinor: 110_000, rate: 11 });
+    act(() => result.current.edit({ field: 'wallet', minor: 120_000 }));
+    expect(result.current.state).toEqual({ debtMinor: 10_000, walletMinor: 120_000, rate: 12 });
+  });
+
+  it('кошелька нет, сумма есть: когда кошелёк выбран, списание считается от неё', async () => {
+    const s = await service();
+    let wallet = undefined as { currency: string } | undefined;
+    const { result, rerender } = renderHook(() => useCrossFx('USD', wallet, 10_000, { controlled: true }), { wrapper: wrapperOf(s) });
+    expect(result.current.rateStatus).toBe('none');
+    wallet = { currency: 'TJS' };
+    rerender();
+    expect(result.current.state).toEqual({ debtMinor: 10_000, walletMinor: 109_500, rate: 10.95 });
+  });
+});

@@ -6,7 +6,13 @@ import type { CurrencyCode, DebtDirection, Minor, UUID, Wallet } from '@/domain/
 export interface EntryLine {
   txId: UUID;
   walletId: UUID;
+  /** В валюте долга: по ней считаются сумма долга и остаток. */
   amountMinor: Minor;
+  /** Сколько прошло через кошелёк — в валюте кошелька (при одной валюте равно amountMinor). */
+  walletAmountMinor: Minor;
+  walletCurrency: CurrencyCode;
+  /** Кошелёк в другой валюте, чем долг: правка суммы долга пересчитывает и списание (по курсу этой же выдачи). */
+  cross: boolean;
 }
 
 /** Выдачи и пополнения долга по порядку: старые первыми. Та же классификация, что в остатке долга (чужая валюта и удалённые не входят). */
@@ -16,7 +22,14 @@ export function debtEntryLines(
   wallets: readonly Pick<Wallet, 'id' | 'currency'>[],
 ): EntryLine[] {
   const walletOf = new Map(txs.map((t) => [t.id, t.walletId]));
-  return computeDebtState(debt, txs, wallets).entries.map((e) => ({ txId: e.txId, walletId: walletOf.get(e.txId)!, amountMinor: e.amountMinor }));
+  return computeDebtState(debt, txs, wallets).entries.map((e) => ({
+    txId: e.txId,
+    walletId: walletOf.get(e.txId)!,
+    amountMinor: e.amountMinor,
+    walletAmountMinor: e.walletAmountMinor,
+    walletCurrency: e.walletCurrency,
+    cross: e.walletCurrency !== debt.currency,
+  }));
 }
 
 export interface EntryStep {
@@ -24,7 +37,25 @@ export interface EntryStep {
   fromMinor: Minor;
   /** 0 — операция убирается целиком. */
   toMinor: Minor;
+  /** Только у выдачи с кошелька другой валюты: новое списание в валюте кошелька (по курсу этой же выдачи); 0 — убирается целиком. */
+  toWalletMinor?: Minor;
 }
+
+type StepEntry = Pick<EntryLine, 'txId' | 'amountMinor'> & Partial<Pick<EntryLine, 'walletAmountMinor' | 'cross'>>;
+
+/** Списание в валюте кошелька для новой суммы в валюте долга — пропорционально прежней выдаче (курс выдачи не меняется), не меньше 1. */
+function scaledWallet(e: StepEntry, toMinor: Minor): Minor | undefined {
+  if (e.cross !== true || e.walletAmountMinor === undefined) return undefined;
+  if (toMinor === 0) return 0;
+  const from = BigInt(e.amountMinor);
+  const scaled = (2n * BigInt(e.walletAmountMinor) * BigInt(toMinor) + from) / (2n * from);
+  return Math.max(1, Number(scaled));
+}
+
+const stepOf = (e: StepEntry, toMinor: Minor): EntryStep => {
+  const toWalletMinor = scaledWallet(e, toMinor);
+  return { txId: e.txId, fromMinor: e.amountMinor, toMinor, ...(toWalletMinor !== undefined ? { toWalletMinor } : {}) };
+};
 
 export interface EntryAdjustment {
   steps: EntryStep[];
@@ -37,20 +68,20 @@ export interface EntryAdjustment {
  * Сумма выросла — растёт последняя выдача; уменьшилась — деньги «возвращаются» с самой поздней выдачи, а если её не хватает,
  * то и с более ранних. Выдач нет вовсе — шагов нет, uncovered = всё изменение (долг «на бумаге»).
  */
-export function planEntryAdjustment(entries: readonly Pick<EntryLine, 'txId' | 'amountMinor'>[], deltaMinor: number): EntryAdjustment {
+export function planEntryAdjustment(entries: readonly StepEntry[], deltaMinor: number): EntryAdjustment {
   const newest = [...entries].reverse();
   if (deltaMinor === 0) return { steps: [], uncoveredMinor: 0 };
   const last = newest[0];
   if (deltaMinor > 0) {
     if (!last) return { steps: [], uncoveredMinor: deltaMinor };
-    return { steps: [{ txId: last.txId, fromMinor: last.amountMinor, toMinor: last.amountMinor + deltaMinor }], uncoveredMinor: 0 };
+    return { steps: [stepOf(last, last.amountMinor + deltaMinor)], uncoveredMinor: 0 };
   }
   const steps: EntryStep[] = [];
   let left = -deltaMinor;
   for (const e of newest) {
     if (left === 0) break;
     const take = Math.min(e.amountMinor, left);
-    steps.push({ txId: e.txId, fromMinor: e.amountMinor, toMinor: e.amountMinor - take });
+    steps.push(stepOf(e, e.amountMinor - take));
     left -= take;
   }
   return { steps, uncoveredMinor: left };
@@ -95,5 +126,15 @@ export function entryEditText(
     const wallet = wallets.find((w) => w.id === walletId);
     return wallet ? [wallet.name] : [];
   });
+  // Все затронутые выдачи с кошельков одной другой валюты: на кошельке меняется не сумма долга, а пересчитанное списание — говорим о нём
+  const touched = adjustment.steps.map((s) => ({ step: s, entry: entries.find((e) => e.txId === s.txId) }));
+  const walletCurrencies = new Set(touched.map((t) => (t.entry?.cross === true ? t.entry.walletCurrency : null)));
+  const only = [...walletCurrencies][0];
+  if (touched.length > 0 && walletCurrencies.size === 1 && only !== null && only !== undefined && adjustment.uncoveredMinor === 0) {
+    const moved = touched.reduce((sum, t) => sum + Math.abs((t.entry?.walletAmountMinor ?? 0) - (t.step.toWalletMinor ?? 0)), 0);
+    const whose = [...new Set(names)].length === 1 ? `кошелька «${names[0]}»` : 'кошельков';
+    const verb = walletGoesDown(direction, deltaMinor) ? 'уменьшится' : 'вырастет';
+    return `Остаток ${whose} ${verb} на ${formatMinor(moved, only)} (по курсу этой выдачи), а в доходы и расходы месяца это не войдёт.`;
+  }
   return editMoneyText(direction, currency, deltaMinor, adjustment, names);
 }

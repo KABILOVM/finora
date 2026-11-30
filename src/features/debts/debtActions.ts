@@ -11,6 +11,11 @@ export interface IssueMovement {
   txId: UUID;
   /** Курс кошелька к основной валюте (нужен, если кошелёк не в основной валюте). */
   fx?: { rate: number; source: string };
+  /**
+   * Сумма выдачи/получения в валюте КОШЕЛЬКА — когда он в другой валюте, чем долг (долг $100, с сомони-кошелька ушло 1 090 с.).
+   * Тогда сумма долга (или пополнения) хранится в операции как debtAmountMinor. Кошелёк в валюте долга — не задаётся.
+   */
+  walletAmountMinor?: Minor;
 }
 
 export interface NewDebtPlan {
@@ -53,7 +58,8 @@ export async function saveNewDebt(store: Store, plan: NewDebtPlan): Promise<NewD
         {
           kind: issueKind(direction),
           walletId: plan.movement.walletId,
-          amountMinor: principalMinor,
+          amountMinor: plan.movement.walletAmountMinor ?? principalMinor,
+          ...(plan.movement.walletAmountMinor !== undefined ? { debtAmountMinor: principalMinor } : {}),
           categoryId: null,
           occurredOn: openedOn,
           note: '',
@@ -117,17 +123,19 @@ export async function saveDebtEdit(store: Store, plan: DebtEditPlan): Promise<De
       const adjustment = planEntryAdjustment(entries, delta);
       for (const step of adjustment.steps) {
         if (step.toMinor === 0) await store.transactions.softDelete(step.txId);
+        else if (step.toWalletMinor !== undefined) await store.transactions.update(step.txId, { amountMinor: step.toWalletMinor, debtAmountMinor: step.toMinor });
         else await store.transactions.update(step.txId, { amountMinor: step.toMinor });
       }
       if (entries.length > 0 || delta < 0 || !plan.newEntry) return { debt, moved: adjustment.steps.length > 0 };
 
-      const { walletId, txId, occurredOn, fx } = plan.newEntry;
+      const { walletId, txId, occurredOn, fx, walletAmountMinor } = plan.newEntry;
       if (!(await db.transactions.get(txId))) {
         await store.transactions.create(
           {
             kind: issueKind(debt.direction),
             walletId,
-            amountMinor: delta,
+            amountMinor: walletAmountMinor ?? delta,
+            ...(walletAmountMinor !== undefined ? { debtAmountMinor: delta } : {}),
             categoryId: null,
             occurredOn,
             note: '',
@@ -243,7 +251,8 @@ export async function saveTopUp(store: Store, plan: TopUpPlan): Promise<TopUpRes
         {
           kind: issueKind(plan.direction),
           walletId: plan.movement.walletId,
-          amountMinor: plan.amountMinor,
+          amountMinor: plan.movement.walletAmountMinor ?? plan.amountMinor,
+          ...(plan.movement.walletAmountMinor !== undefined ? { debtAmountMinor: plan.amountMinor } : {}),
           categoryId: null,
           occurredOn: plan.occurredOn,
           note: plan.note.trim(),

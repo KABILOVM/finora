@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ensureSeeded, FxRequiredError, newId, openStore, summarizeMonth, ValidationError, type Store } from '@/db';
 import { computeBalances } from '@/domain/balances';
 import { computeDebtState } from '@/domain/debts';
+import { formatMinor as formatMinorForTest } from '@/domain/money';
 import { saveDebtEdit, saveTopUp, type DebtEditPlan } from './debtActions';
 import { debtEntryLines, editMoneyText, entryEditText, planEntryAdjustment, walletGoesDown } from './debtEditMoney';
 
@@ -247,7 +248,68 @@ describe('тексты и выдачи долга', () => {
     const foreign = await store.transactions.create({ kind: 'expense', walletId: usd, amountMinor: 100, occurredOn: '2026-10-02', debtId, fx: { rate: 10, source: 'manual' } }).catch(() => null);
     expect(foreign).toBeNull(); // репозиторий не даёт: операция долга обязана быть в валюте долга
     const lines = debtEntryLines(debt, await store.db.transactions.where('debtId').equals(debtId).toArray(), wallets);
-    expect(lines).toEqual([{ txId: issueId, walletId: cash, amountMinor: 50_000 }]);
+    expect(lines).toEqual([{ txId: issueId, walletId: cash, amountMinor: 50_000, walletAmountMinor: 50_000, walletCurrency: 'TJS', cross: false }]);
     expect(entryEditText('lent', 'TJS', 20_000, lines, wallets)).toContain('«Наличные»');
+  });
+});
+
+describe('правка суммы долга, выданного с кошелька другой валюты', () => {
+  const crossDebt = async () => {
+    const d = await store.debts.create({ direction: 'lent', counterparty: 'Джон', principalMinor: 10_000, currency: 'USD', openedOn: '2026-10-02' });
+    const entry = await store.transactions.create({ kind: 'expense', walletId: cash, amountMinor: 109_000, debtAmountMinor: 10_000, occurredOn: '2026-10-02', debtId: d.id });
+    return { d, entry };
+  };
+
+  it('$100 → $120: списание пересчитывается по курсу этой же выдачи (1 090 → 1 308 с.)', async () => {
+    const { d, entry } = await crossDebt();
+    const before = (await balance(cash))!;
+    const r = await saveDebtEdit(store, plan({ debtId: d.id, patch: { principalMinor: 12_000 } }));
+    expect(r.moved).toBe(true);
+    expect(await store.db.transactions.get(entry.id)).toMatchObject({ amountMinor: 130_800, debtAmountMinor: 12_000 });
+    expect(await balance(cash)).toBe(before - 21_800);
+    expect(await stateOf(d.id)).toMatchObject({ principalMinor: 12_000, issuedMinor: 12_000, issues: [] });
+  });
+
+  it('$100 → $40: деньги возвращаются по тому же курсу (436 с. остаются списанными)', async () => {
+    const { d, entry } = await crossDebt();
+    const before = (await balance(cash))!;
+    await saveDebtEdit(store, plan({ debtId: d.id, patch: { principalMinor: 4_000 } }));
+    expect(await store.db.transactions.get(entry.id)).toMatchObject({ amountMinor: 43_600, debtAmountMinor: 4_000 });
+    expect(await balance(cash)).toBe(before + 65_400);
+  });
+
+  it('долг на бумаге вырос, деньги по желанию с кошелька другой валюты: новая выдача с суммой в валюте долга', async () => {
+    const paper = await store.debts.create({ direction: 'lent', counterparty: 'Пётр', principalMinor: 10_000, currency: 'USD', openedOn: '2026-10-02' });
+    const txId = newId();
+    const r = await saveDebtEdit(
+      store,
+      plan({ debtId: paper.id, patch: { principalMinor: 15_000 }, newEntry: { walletId: cash, txId, occurredOn: '2026-10-03', walletAmountMinor: 54_500 } }),
+    );
+    expect(r.moved).toBe(true);
+    expect(await store.db.transactions.get(txId)).toMatchObject({ amountMinor: 54_500, debtAmountMinor: 5_000, debtId: paper.id });
+  });
+});
+
+describe('planEntryAdjustment и entryEditText для выдачи с кошелька другой валюты', () => {
+  const entry = { txId: 'e', walletId: 'w', amountMinor: 10_000, walletAmountMinor: 109_000, walletCurrency: 'TJS', cross: true };
+
+  it('рост: сумма в валюте долга и списание растут пропорционально', () => {
+    expect(planEntryAdjustment([entry], 2_000).steps).toEqual([{ txId: 'e', fromMinor: 10_000, toMinor: 12_000, toWalletMinor: 130_800 }]);
+  });
+
+  it('уменьшение до нуля: операция убирается целиком (списание 0)', () => {
+    expect(planEntryAdjustment([entry], -10_000).steps).toEqual([{ txId: 'e', fromMinor: 10_000, toMinor: 0, toWalletMinor: 0 }]);
+  });
+
+  it('выдача в валюте долга шагов с кошельком не получает', () => {
+    expect(planEntryAdjustment([{ txId: 'e', amountMinor: 10_000 }], 2_000).steps).toEqual([{ txId: 'e', fromMinor: 10_000, toMinor: 12_000 }]);
+  });
+
+  it('текст: сколько изменится на кошельке — в валюте кошелька', () => {
+    const t = entryEditText('lent', 'USD', -6_000, [entry], [{ id: 'w', name: 'Наличные' }]);
+    expect(t).toContain('«Наличные»');
+    expect(t).toContain('вырастет');
+    expect(t).toContain(formatMinorForTest(65_400, 'TJS'));
+    expect(t).not.toContain(formatMinorForTest(6_000, 'USD'));
   });
 });

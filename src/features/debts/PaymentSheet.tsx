@@ -92,11 +92,10 @@ export function PaymentSheet({ debt, state, base, onClose }: PaymentSheetProps) 
   const cross = wallet !== undefined && wallet.currency !== debt.currency;
   const walletChips = pop ? rankWallets(candidates, pop) : candidates;
   const fx = useWalletFx(wallet?.currency, base);
-  // сумма платежа (в валюте долга) живёт в amount; crossFx держит копию, чтобы пересчитывать списание по курсу
-  const crossFx = useCrossFx(debt.currency, wallet, amount);
+  // сумма платежа (в валюте долга) живёт в amount; crossFx пересчитывает за ней списание по курсу
+  const crossFx = useCrossFx(debt.currency, wallet, amount, { controlled: true });
   const changeAmount = (v: Minor | null) => {
     setAmount(v);
-    crossFx.edit({ field: 'debt', minor: v });
     setOverpayConfirmed(false);
     clear('amount', 'overpay', 'form', 'cross');
   };

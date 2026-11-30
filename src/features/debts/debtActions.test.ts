@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ensureSeeded, FxRequiredError, newId, openStore, summarizeMonth, ValidationError, type Store } from '@/db';
 import { computeBalances } from '@/domain/balances';
 import { computeDebtState } from '@/domain/debts';
-import { freshPlanIds, savePayment, saveNewDebt, type NewDebtPlan } from './debtActions';
+import { freshPlanIds, savePayment, saveNewDebt, saveTopUp, type NewDebtPlan } from './debtActions';
 
 let store: Store;
 let cash: string;
@@ -224,5 +224,42 @@ describe('savePayment: платёж с кошелька другой валют�
     await expect(
       savePayment(store, { debtId: debt.id, direction: 'borrowed', txId: newId(), walletId: cash, amountMinor: 115_000, occurredOn: '2026-10-05', note: '' }),
     ).rejects.toThrow(/укажите сумму в валюте долга/);
+  });
+});
+
+describe('saveNewDebt: выдача с кошелька другой валюты', () => {
+  it('долг $100 с сомони-кошелька: операция хранит списание и сумму в валюте долга; выдача и остаток — в валюте долга', async () => {
+    const ids = freshPlanIds();
+    const p = plan({ debtId: ids.debtId, movement: { walletId: cash, txId: ids.txId, walletAmountMinor: 109_000 } }, { currency: 'USD', principalMinor: 10_000 });
+    const r = await saveNewDebt(store, p);
+    expect(r.tx).toMatchObject({ kind: 'expense', amountMinor: 109_000, debtAmountMinor: 10_000, debtId: ids.debtId });
+    expect(await balance(cash)).toBe(100_000 - 109_000);
+    const state = computeDebtState(r.debt, await store.db.transactions.toArray(), await store.db.wallets.toArray());
+    expect(state).toMatchObject({ principalMinor: 10_000, issuedMinor: 10_000, issues: [] });
+    expect(state.entries[0]).toMatchObject({ amountMinor: 10_000, walletAmountMinor: 109_000, walletCurrency: 'TJS' });
+  });
+
+  it('кошелёк в валюте долга: walletAmountMinor не нужна, операция как раньше', async () => {
+    const ids = freshPlanIds();
+    const r = await saveNewDebt(store, plan({ debtId: ids.debtId, movement: { walletId: cash, txId: ids.txId } }));
+    expect(r.tx).toMatchObject({ amountMinor: 50_000, debtAmountMinor: null });
+  });
+});
+
+describe('saveTopUp: пополнение с кошелька другой валюты', () => {
+  it('«Дал ещё $50» с сомони-кошелька: сумма долга растёт на $50, кошелёк уменьшается на 545 с.', async () => {
+    const created = await saveNewDebt(store, plan({}, { currency: 'USD', principalMinor: 10_000 }));
+    const txId = newId();
+    const r = await saveTopUp(store, {
+      debtId: created.debt.id,
+      direction: 'lent',
+      amountMinor: 5_000,
+      occurredOn: '2026-10-12',
+      note: '',
+      movement: { walletId: cash, txId, walletAmountMinor: 54_500 },
+    });
+    expect(r.debt.principalMinor).toBe(15_000);
+    expect(r.tx).toMatchObject({ kind: 'expense', amountMinor: 54_500, debtAmountMinor: 5_000 });
+    expect(await balance(cash)).toBe(100_000 - 54_500);
   });
 });
