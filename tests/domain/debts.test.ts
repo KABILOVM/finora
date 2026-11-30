@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeDebtState, issueKind, paymentKind, type DebtTx } from '@/domain/debts';
+import { computeDebtState, debtTxRole, issueKind, paymentKind, type DebtTx } from '@/domain/debts';
 
 const wallets = new Map([
   ['tjs', { currency: 'TJS' }],
@@ -173,8 +173,8 @@ describe('computeDebtState: выдачи и пополнения (entries)', () 
       wallets,
     );
     expect(s.entries).toEqual([
-      { txId: 'first', occurredOn: '2026-10-01', amountMinor: 100_000 },
-      { txId: 'late', occurredOn: '2026-10-20', amountMinor: 50_000 },
+      { txId: 'first', occurredOn: '2026-10-01', amountMinor: 100_000, walletAmountMinor: 100_000, walletCurrency: 'TJS' },
+      { txId: 'late', occurredOn: '2026-10-20', amountMinor: 50_000, walletAmountMinor: 50_000, walletCurrency: 'TJS' },
     ]);
     expect(s.issuedMinor).toBe(150_000);
     expect(s.payments.map((p) => p.txId)).toEqual(['pay']);
@@ -200,3 +200,51 @@ describe('computeDebtState: выдачи и пополнения (entries)', () 
   });
 });
 
+
+describe('кросс-валютные платежи: сумма в валюте долга (debtAmountMinor)', () => {
+  const usdDebt = () => debt({ direction: 'borrowed', currency: 'USD', principalMinor: 10_000 });
+  const crossPay = (over: Partial<DebtTx> = {}) => op({ kind: 'expense', walletId: 'tjs', amountMinor: 115_000, debtAmountMinor: 10_000, ...over });
+
+  it('cross-currency payment reduces remaining in debt currency', () => {
+    const s = computeDebtState(usdDebt(), [crossPay()], wallets);
+    expect(s.issues).toEqual([]);
+    expect(s.paidMinor).toBe(10_000);
+    expect(s.remainingMinor).toBe(0);
+    expect(s.payments[0]).toMatchObject({ amountMinor: 10_000, walletAmountMinor: 115_000, walletCurrency: 'TJS' });
+  });
+
+  it('payment carries the base snapshot when the operation has one', () => {
+    const s = computeDebtState(usdDebt(), [crossPay({ baseAmountMinor: 115_000, baseCurrency: 'TJS' })], wallets);
+    expect(s.payments[0]).toMatchObject({ baseAmountMinor: 115_000, baseCurrency: 'TJS' });
+  });
+
+  it('foreign wallet without debtAmountMinor stays a foreign-currency issue', () => {
+    const s = computeDebtState(usdDebt(), [crossPay({ debtAmountMinor: undefined })], wallets);
+    expect(s.paidMinor).toBe(0);
+    expect(s.issues.map((i) => i.reason)).toEqual(['foreign-currency']);
+  });
+
+  it('debtAmountMinor on a same-currency wallet is ignored', () => {
+    const s = computeDebtState(debt({ direction: 'borrowed' }), [op({ kind: 'expense', walletId: 'tjs', amountMinor: 10_000, debtAmountMinor: 99 })], wallets);
+    expect(s.paidMinor).toBe(10_000);
+    expect(s.payments[0]).toMatchObject({ amountMinor: 10_000, walletAmountMinor: 10_000, walletCurrency: 'TJS' });
+  });
+
+  it.each([0, -1, 1.5, Number.NaN])('invalid debtAmountMinor %s on a foreign wallet is a bad-amount issue', (bad) => {
+    const s = computeDebtState(usdDebt(), [crossPay({ debtAmountMinor: bad })], wallets);
+    expect(s.paidMinor).toBe(0);
+    expect(s.issues.map((i) => i.reason)).toEqual(['bad-amount']);
+  });
+
+  it('a cross-currency issue entry counts as an entry in debt currency', () => {
+    const s = computeDebtState(usdDebt(), [op({ kind: 'income', walletId: 'tjs', amountMinor: 110_000, debtAmountMinor: 10_000 })], wallets);
+    expect(s.issuedMinor).toBe(10_000);
+    expect(s.entries[0]).toMatchObject({ amountMinor: 10_000, walletAmountMinor: 110_000, walletCurrency: 'TJS' });
+  });
+
+  it('debtTxRole treats a cross-currency payment as payment', () => {
+    const t = crossPay();
+    const role = debtTxRole(usdDebt(), { id: t.id, kind: t.kind, walletId: t.walletId, amountMinor: t.amountMinor, debtId: t.debtId, debtAmountMinor: t.debtAmountMinor }, (id) => wallets.get(id)?.currency);
+    expect(role).toBe('payment');
+  });
+});

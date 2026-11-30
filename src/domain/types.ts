@@ -141,6 +141,12 @@ export interface Transaction extends SyncFields {
    */
   foreignCurrency?: CurrencyCode | null;
   foreignAmountMinor?: Minor | null;
+  /**
+   * Сумма в валюте ДОЛГА (> 0) — только у операции с debtId (не перевод), у которой валюта кошелька отличается от валюты долга:
+   * платёж в USD-долг с TJS-кошелька (amountMinor = 1150 с., debtAmountMinor = 100 $). Остаток долга считается по ней
+   * (domain/debts.ts), остаток кошелька — по amountMinor. При совпадении валют — null. Нет поля (старые строки) — то же, что null.
+   */
+  debtAmountMinor?: Minor | null;
 }
 
 export type Frequency = 'daily' | 'weekly' | 'monthly' | 'yearly';
@@ -200,6 +206,13 @@ export interface Debt extends SyncFields {
    */
   category: string;
   currency: CurrencyCode;
+  /**
+   * Курс займа — для «бумажной» части долга (сумма долга минус выданное деньгами): единиц loanFxBase за 1 единицу валюты долга на
+   * момент займа. Нужен только для справочной курсовой разницы (domain/debtFx.ts), на остаток не влияет. Оба поля вместе или оба
+   * null; нет полей (старые строки) — то же, что null.
+   */
+  loanFxRate?: number | null;
+  loanFxBase?: CurrencyCode | null;
   openedOn: IsoDate;
   dueOn: IsoDate | null;
   note: string;
@@ -228,6 +241,11 @@ export interface RecurringRule extends SyncFields {
   endOn: IsoDate | null;
   autoPost: 0 | 1;
   archivedAt: IsoDateTime | null;
+  /**
+   * Только план платежа по долгу с кошельком в другой валюте: сумма плана в валюте ДОЛГА (> 0). Списание с кошелька считается на
+   * дату каждого платежа по курсу; amountMinor тогда — оценка на момент создания плана (для подписи и прогноза). Иначе null.
+   */
+  debtAmountMinor?: Minor | null;
 }
 
 export type ShoppingUnit = 'pcs' | 'kg' | 'l';

@@ -11,11 +11,14 @@ import type { CurrencyCode, Debt, IsoDate, Minor, RecurringRule, Transaction, UU
  * меньше 0, а переплата (платежей больше долга) считается отдельно. Исходная операция в остаток не входит (сумма долга задана
  * самим долгом), но суммируется отдельно (issuedMinor) — по ней видно, выдан ли долг деньгами; проценты денег не двигают:
  * они лишь увеличивают то, что нужно вернуть.
- * Валюта операции — валюта её кошелька. Операция в валюте, отличной от валюты долга, в остаток НЕ входит и попадает в диагностику
- * (issues): складывать дирамы с долларами нельзя. То же для операции с неизвестным кошельком и для «перевода с debtId».
+ * Валюта операции — валюта её кошелька. Операция с кошелька той же валюты, что долг, считается по своей сумме (amountMinor).
+ * Операция с кошелька ДРУГОЙ валюты входит в остаток по сумме в валюте долга (debtAmountMinor: платёж в $-долг с сомони-кошелька
+ * хранит и списание, и сколько долларов он погасил); без неё в остаток НЕ входит и попадает в диагностику (issues): складывать
+ * дирамы с долларами нельзя. То же для операции с неизвестным кошельком и для «перевода с debtId».
  */
 
-export type DebtTx = Pick<Transaction, 'id' | 'kind' | 'walletId' | 'amountMinor' | 'occurredOn' | 'createdAt' | 'deletedAt' | 'debtId'>;
+export type DebtTx = Pick<Transaction, 'id' | 'kind' | 'walletId' | 'amountMinor' | 'occurredOn' | 'createdAt' | 'deletedAt' | 'debtId'> &
+  Partial<Pick<Transaction, 'debtAmountMinor' | 'baseAmountMinor' | 'baseCurrency'>>;
 export type DebtInfo = Pick<Debt, 'id' | 'direction' | 'principalMinor' | 'currency'> & {
   /** Проценты за весь срок; нет поля или null — долг без процентов. */
   interestMinor?: Minor | null;
@@ -34,7 +37,14 @@ export interface DebtIssue {
 export interface DebtPayment {
   txId: UUID;
   occurredOn: IsoDate;
+  /** В валюте ДОЛГА: по ней считаются остаток и переплата. */
   amountMinor: Minor;
+  /** Сколько ушло с кошелька/пришло на него — в валюте кошелька (при одной валюте равно amountMinor). */
+  walletAmountMinor: Minor;
+  walletCurrency: CurrencyCode;
+  /** Снимок операции в базовой валюте — для справочной курсовой разницы (domain/debtFx.ts). Есть не у всех операций. */
+  baseAmountMinor?: Minor;
+  baseCurrency?: CurrencyCode;
 }
 
 export interface DebtState {
@@ -74,11 +84,11 @@ const byOrder = (a: DebtTx, b: DebtTx): number =>
       ? a.createdAt < b.createdAt ? -1 : 1
       : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
-type Classified = { role: 'payment' | 'entry' } | { issue: DebtIssue };
+type Classified = { role: 'payment' | 'entry'; amountMinor: Minor; walletCurrency: CurrencyCode } | { issue: DebtIssue };
 
 /** Куда операция долга попадает в расчёте: платёж, выдача/пополнение или диагностика (и почему). */
 function classify(
-  t: Pick<DebtTx, 'id' | 'kind' | 'amountMinor'>,
+  t: Pick<DebtTx, 'id' | 'kind' | 'amountMinor' | 'debtAmountMinor'>,
   pay: 'income' | 'expense',
   debtCurrency: CurrencyCode,
   currency: CurrencyCode | undefined,
@@ -88,7 +98,10 @@ function classify(
     return { issue: { txId: t.id, reason: 'bad-amount', message: 'Некорректная сумма операции долга' } };
   }
   if (currency === undefined) return { issue: { txId: t.id, reason: 'unknown-wallet', message: 'Кошелёк операции долга не найден' } };
-  if (currency !== debtCurrency) {
+  const role = t.kind === pay ? 'payment' : 'entry';
+  if (currency === debtCurrency) return { role, amountMinor: t.amountMinor, walletCurrency: currency };
+  const debtAmount = t.debtAmountMinor;
+  if (debtAmount === undefined || debtAmount === null) {
     return {
       issue: {
         txId: t.id,
@@ -98,7 +111,10 @@ function classify(
       },
     };
   }
-  return { role: t.kind === pay ? 'payment' : 'entry' };
+  if (!isMinor(debtAmount) || debtAmount <= 0) {
+    return { issue: { txId: t.id, reason: 'bad-amount', message: 'Некорректная сумма операции в валюте долга' } };
+  }
+  return { role, amountMinor: debtAmount, walletCurrency: currency };
 }
 
 /**
@@ -129,12 +145,25 @@ export function computeDebtState(
     const c = classify(t, pay, debt.currency, cur(t.walletId));
     if ('issue' in c) {
       issues.push(c.issue);
-    } else if (c.role === 'payment') {
-      paid = addMinor(paid, t.amountMinor);
-      payments.push({ txId: t.id, occurredOn: t.occurredOn, amountMinor: t.amountMinor });
     } else {
-      issued = addMinor(issued, t.amountMinor);
-      entries.push({ txId: t.id, occurredOn: t.occurredOn, amountMinor: t.amountMinor });
+      const line: DebtPayment = {
+        txId: t.id,
+        occurredOn: t.occurredOn,
+        amountMinor: c.amountMinor,
+        walletAmountMinor: t.amountMinor,
+        walletCurrency: c.walletCurrency,
+      };
+      if (isMinor(t.baseAmountMinor) && typeof t.baseCurrency === 'string') {
+        line.baseAmountMinor = t.baseAmountMinor;
+        line.baseCurrency = t.baseCurrency;
+      }
+      if (c.role === 'payment') {
+        paid = addMinor(paid, c.amountMinor);
+        payments.push(line);
+      } else {
+        issued = addMinor(issued, c.amountMinor);
+        entries.push(line);
+      }
     }
   }
 
@@ -166,7 +195,7 @@ export function computeDebtState(
  */
 export function debtTxRole(
   debt: Pick<Debt, 'id' | 'direction' | 'currency'>,
-  tx: Pick<Transaction, 'id' | 'kind' | 'walletId' | 'amountMinor' | 'debtId'>,
+  tx: Pick<Transaction, 'id' | 'kind' | 'walletId' | 'amountMinor' | 'debtId'> & Partial<Pick<Transaction, 'debtAmountMinor'>>,
   currencyOf: (walletId: UUID) => CurrencyCode | undefined,
 ): 'payment' | 'entry' | 'outside' {
   if (tx.debtId !== debt.id) return 'outside';
