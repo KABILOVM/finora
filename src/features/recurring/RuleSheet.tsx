@@ -180,7 +180,7 @@ export function RuleSheet({ rule: liveRule, lookups, today, prefill, onClose }: 
 
   const save = async () => {
     if (busyRef.current) return;
-    const check = checkRuleForm(form, { wallet, toWallet, debt, received });
+    const check = checkRuleForm(form, { wallet, toWallet, debt, received, crossPlan: rule?.debtAmountMinor != null });
     if (!check.ok) {
       setErrors(check.errors);
       return;

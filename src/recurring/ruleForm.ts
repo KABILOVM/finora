@@ -101,6 +101,8 @@ export interface RuleCheckContext {
   toWallet: Pick<Wallet, 'name' | 'currency'> | null | undefined;
   debt: Pick<Debt, 'counterparty' | 'currency'> | undefined;
   received: ReceivedView | null;
+  /** Правится существующий план в валюте долга (rule.debtAmountMinor задан): кошелёк другой валюты допустим, сумму в валюте долга хранит правило. */
+  crossPlan?: boolean;
 }
 
 export type RuleCheck = { ok: true; input: RecurringInput } | { ok: false; errors: RuleFormErrors };
@@ -125,8 +127,8 @@ export function checkRuleForm(f: RuleFormState, ctx: RuleCheckContext): RuleChec
     }
   } else if (f.debtId !== null) {
     if (!ctx.debt) errors.debt = 'Долг не найден: выберите другой или уберите связь с долгом';
-    else if (ctx.wallet && ctx.debt.currency !== ctx.wallet.currency) {
-      errors.debt = `Валюта кошелька «${ctx.wallet.name}» (${ctx.wallet.currency}) не совпадает с валютой долга «${ctx.debt.counterparty}» (${ctx.debt.currency}). Выберите другой кошелёк или другой долг.`;
+    else if (ctx.wallet && ctx.debt.currency !== ctx.wallet.currency && ctx.crossPlan !== true) {
+      errors.debt = `Валюта кошелька «${ctx.wallet.name}» (${ctx.wallet.currency}) не совпадает с валютой долга «${ctx.debt.counterparty}» (${ctx.debt.currency}). Выберите кошелёк в валюте долга; платёж с кошелька другой валюты создаётся на странице долга («Платить частями»).`;
     }
   }
 

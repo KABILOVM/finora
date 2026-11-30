@@ -250,3 +250,18 @@ describe('historyNote', () => {
     expect(historyNote({ autoPost: false, startOn: '2026-10-01' }, TODAY)).toBeNull();
   });
 });
+
+describe('checkRuleForm: план в валюте долга', () => {
+  it('существующий план в валюте долга (crossPlan) можно править с кошельком другой валюты', () => {
+    const debt = { counterparty: 'Иван', currency: 'USD' };
+    const ok = checkRuleForm(form({ debtId: 'd1' }), ctx({ debt, crossPlan: true }));
+    expect(ok.ok && ok.input.debtId).toBe('d1');
+  });
+
+  it('новый платёж по долгу с кошельком другой валюты — подсказка, где такой план создаётся', () => {
+    const debt = { counterparty: 'Иван', currency: 'USD' };
+    const r = checkRuleForm(form({ debtId: 'd1' }), ctx({ debt }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.debt).toMatch(/«Платить частями»/);
+  });
+});

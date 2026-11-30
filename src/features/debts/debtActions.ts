@@ -324,7 +324,10 @@ export interface PayInPartsPlan {
   direction: DebtDirection;
   counterparty: string;
   walletId: UUID;
+  /** В валюте кошелька (если он в другой валюте, чем долг, — оценка списания при создании плана). */
   amountMinor: Minor;
+  /** Сумма плана в валюте долга — когда кошелёк в другой валюте: списание считается по курсу на дату каждого платежа. */
+  debtAmountMinor?: Minor;
   /** Дата первого платежа и последнего (правило после неё не срабатывает). */
   startOn: IsoDate;
   endOn: IsoDate;
@@ -351,6 +354,7 @@ function createPlan(store: Store, p: PayInPartsPlan, id: UUID): Promise<LocalRow
       kind: paymentKind(p.direction),
       walletId: p.walletId,
       amountMinor: p.amountMinor,
+      ...(p.debtAmountMinor !== undefined ? { debtAmountMinor: p.debtAmountMinor } : {}),
       categoryId: null,
       debtId: p.debtId,
       note: `Долг: ${p.counterparty}`.slice(0, 200),

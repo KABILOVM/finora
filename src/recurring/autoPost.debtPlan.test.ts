@@ -338,3 +338,50 @@ describe('выдача по расписанию на тот же долг: гр
     expect(await postedBy(store, plan.id)).toEqual([]);
   });
 });
+
+describe('план по долгу в валюте долга с кошелька другой валюты', () => {
+  const rateOf = (over: Partial<{ stale: boolean; manual: boolean; entered: boolean }> = {}) => (from: string, to: string) =>
+    from === 'USD' && to === 'TJS' ? { rate: 10.9, source: 'nbt', asOf: TODAY, stale: false, manual: false, ...over } : null;
+
+  async function usdPlan() {
+    const { store, cash } = await setup();
+    const debt = await store.debts.create({ direction: 'borrowed', counterparty: 'Банк', principalMinor: 30_000, currency: 'USD', openedOn: '2026-09-01' });
+    const plan = await mkRule(store, { walletId: cash.id, debtId: debt.id, amountMinor: 109_000, debtAmountMinor: 10_000, frequency: 'monthly' });
+    return { store, cash, debt, plan };
+  }
+
+  it('свежий автоматический курс: списание по курсу, сумма в валюте долга из плана', async () => {
+    const { store, plan, debt } = await usdPlan();
+    const r = await run(store, TODAY, { getRate: rateOf() });
+    expect(r.posted).toBe(1);
+    expect(r.failures.size).toBe(0);
+    const [tx] = await store.db.transactions.where('recurringRuleId').equals(plan.id).toArray();
+    expect(tx).toMatchObject({ amountMinor: 109_000, debtAmountMinor: 10_000, debtId: debt.id });
+    expect(await remainingOf(store, debt.id)).toBe(20_000);
+  });
+
+  it('«Свой курс» из Настроек годится', async () => {
+    const { store } = await usdPlan();
+    expect((await run(store, TODAY, { getRate: rateOf({ manual: true }) })).posted).toBe(1);
+  });
+
+  it.each([
+    ['курс старше трёх суток', { stale: true }, 'stale'],
+    ['курс, введённый руками в форме', { entered: true }, 'missing'],
+  ] as const)('%s: ничего не пишем, платёж ждёт', async (_n, over, reason) => {
+    const { store, plan, debt } = await usdPlan();
+    const r = await run(store, TODAY, { getRate: rateOf(over) });
+    expect(r.posted).toBe(0);
+    expect(r.failures.get(plan.id)).toMatchObject({ kind: 'no-rate' });
+    expect(r.missingRates).toEqual([{ from: 'USD', to: 'TJS', reason }]);
+    expect(await store.db.transactions.where('recurringRuleId').equals(plan.id).count()).toBe(0);
+    expect(await remainingOf(store, debt.id)).toBe(30_000);
+  });
+
+  it('курса нет совсем: no-rate (missing), остаток не меняется', async () => {
+    const { store, plan } = await usdPlan();
+    const r = await run(store, TODAY, { getRate: noRates });
+    expect(r.failures.get(plan.id)).toMatchObject({ kind: 'no-rate' });
+    expect(r.missingRates).toEqual([{ from: 'USD', to: 'TJS', reason: 'missing' }]);
+  });
+});

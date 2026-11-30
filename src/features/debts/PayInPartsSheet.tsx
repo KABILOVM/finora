@@ -20,7 +20,9 @@ import { savePayInParts } from './debtActions';
 import { validatePayInParts, type PayInPartsFormErrors } from './debtForm';
 import { PARTS_ACTION } from './debtText';
 import { DayField } from './DebtDates';
+import { CrossFxFields } from './CrossFxFields';
 import { payoffPlan } from './payoff';
+import { useCrossFx } from './useCrossFx';
 
 export interface PayInPartsSheetProps {
   debt: LocalRow<Debt>;
@@ -52,16 +54,27 @@ export function PayInPartsSheet({ debt, state, onClose }: PayInPartsSheetProps) 
   const [walletPick, setWalletPick] = useState<string | null>(null);
   const [startOn, setStartOn] = useState<IsoDate>(() => todayLocal());
   const [autoPost, setAutoPost] = useState(false);
-  const [errors, setErrors] = useState<PayInPartsFormErrors & { form?: string }>({});
+  const [errors, setErrors] = useState<PayInPartsFormErrors & { form?: string; cross?: string }>({});
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const ruleId = useRef(newId());
 
-  const candidates = (wallets ?? []).filter((w) => w.currency === debt.currency);
+  const candidates = wallets ?? [];
+  const sameCurrency = candidates.filter((w) => w.currency === debt.currency);
   const defaultWalletId = settings?.defaultWalletId ?? null;
+  // по умолчанию — кошелёк валюты долга; нет такого — любой: платежи будут списываться по курсу на дату каждого платежа
   const walletId =
-    candidates.find((w) => w.id === walletPick)?.id ?? candidates.find((w) => w.id === defaultWalletId)?.id ?? candidates[0]?.id ?? null;
+    candidates.find((w) => w.id === walletPick)?.id ??
+    sameCurrency.find((w) => w.id === defaultWalletId)?.id ??
+    sameCurrency[0]?.id ??
+    candidates.find((w) => w.id === defaultWalletId)?.id ??
+    candidates[0]?.id ??
+    null;
   const walletChips = pop ? rankWallets(candidates, pop) : candidates;
+  const wallet = candidates.find((w) => w.id === walletId);
+  const cross = wallet !== undefined && wallet.currency !== debt.currency;
+  // сумма в месяц — в валюте долга; crossFx считает по ней оценку списания по сегодняшнему курсу
+  const crossFx = useCrossFx(debt.currency, wallet, amount, { controlled: true });
 
   if (wallets === undefined || settings === undefined || pop === undefined) return null;
 
@@ -75,15 +88,28 @@ export function PayInPartsSheet({ debt, state, onClose }: PayInPartsSheetProps) 
     const v = validatePayInParts({ amountMinor: amount, walletId, startOn, today, openedOn: debt.openedOn, remainingMinor: remaining });
     if (!v.ok || amount === null || walletId === null) return setErrors(v.errors);
     if (payoff === null) return setErrors({ amount: result && !result.ok && result.reason === 'too-long' ? 'Слишком мелкие платежи: больше 50 лет. Увеличьте сумму.' : 'Проверьте сумму и дату первого платежа' });
+    const crossResolved = cross ? crossFx.resolve() : null;
+    if (crossResolved !== null && !crossResolved.ok) return setErrors({ cross: crossResolved.error });
     setErrors({});
     busy.current = true;
     setSaving(true);
     try {
       await savePayInParts(
         store,
-        { debtId: debt.id, direction: debt.direction, counterparty: debt.counterparty, walletId, amountMinor: amount, startOn, endOn: payoff.lastOn, autoPost },
+        {
+          debtId: debt.id,
+          direction: debt.direction,
+          counterparty: debt.counterparty,
+          walletId,
+          amountMinor: crossResolved?.ok ? crossResolved.walletMinor : amount,
+          ...(crossResolved?.ok ? { debtAmountMinor: amount } : {}),
+          startOn,
+          endOn: payoff.lastOn,
+          autoPost,
+        },
         ruleId.current,
       );
+      if (crossResolved?.ok) crossResolved.remember();
       toast.success(`Платежи по долгу добавлены в «Платежи»: ${payoff.payments} ${pluralRu(payoff.payments, 'платёж', 'платежа', 'платежей')}`);
       onClose();
     } catch (e) {
@@ -148,8 +174,7 @@ export function PayInPartsSheet({ debt, state, onClose }: PayInPartsSheetProps) 
           <p className="rounded-xl bg-surface-2 px-3 py-2 text-sm font-medium text-muted">Долг уже погашен: платить нечего.</p>
         ) : candidates.length === 0 ? (
           <p className="rounded-xl bg-surface-2 px-3 py-2 text-sm font-medium text-warning" role="alert">
-            Нет кошелька в валюте {debt.currency}: платёж записывается в кошелёк той же валюты, что и долг. Создайте такой кошелёк на экране
-            «Кошельки».{' '}
+            Нет кошельков: платежи идут с кошелька (в любой валюте — сумма пересчитается по курсу). Создайте кошелёк на экране «Кошельки».{' '}
             <Link to="/wallets" className="inline-flex min-h-[44px] items-center font-semibold text-brand">
               Открыть кошельки
             </Link>
@@ -207,6 +232,25 @@ export function PayInPartsSheet({ debt, state, onClose }: PayInPartsSheetProps) 
                 options={walletChips.map((w) => ({ value: w.id, label: w.name, icon: w.icon }))}
               />
             </FieldGroup>
+            {cross && wallet && (
+              <div className="flex flex-col gap-2" data-testid="parts-cross">
+                <p className="text-sm text-muted" data-testid="parts-cross-note">
+                  С кошелька «{wallet.name}» платежи будут списываться по курсу на дату каждого платежа
+                  {crossFx.state.walletMinor !== null && crossFx.state.walletMinor > 0
+                    ? `: сейчас ≈ ${formatMinor(crossFx.state.walletMinor, wallet.currency)} за платёж`
+                    : ''}
+                  .
+                </p>
+                {crossFx.rateStatus === 'missing' && (
+                  <CrossFxFields debtCurrency={debt.currency} walletCurrency={wallet.currency} fx={crossFx} error={errors.cross} hideDebtAmount />
+                )}
+                {crossFx.rateStatus !== 'missing' && errors.cross && (
+                  <p role="alert" className="text-sm font-medium text-danger">
+                    {errors.cross}
+                  </p>
+                )}
+              </div>
+            )}
             <DayField
               label="Первый платёж"
               value={startOn}

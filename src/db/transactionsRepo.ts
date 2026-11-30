@@ -1,6 +1,6 @@
 import { ADJUSTMENT_NOTE, ADJUSTMENT_SOURCE, isAdjustment } from '@/domain/adjustment';
 import { computeDebtState, paymentKind } from '@/domain/debts';
-import { fxSnapshot } from '@/domain/money';
+import { convertMinor, fxSnapshot } from '@/domain/money';
 import { isOccurrence } from '@/domain/schedule';
 import type {
   CurrencyCode,
@@ -34,6 +34,7 @@ import {
   TRANSFER_CREATES_MONEY_TEXT,
   transferCreatesMoney,
   reqDate,
+  reqPositiveMinor,
   type TxFields,
   type TxSnapshot,
 } from './validate';
@@ -90,6 +91,13 @@ export interface TransactionCreateOptions {
 export interface FromRuleOptions {
   /** Другая сумма вместо суммы правила. У перевода при этом сумма зачисления считается заново, если не передана своя. */
   amountMinor?: Minor;
+  /**
+   * План в валюте долга с кошельком другой валюты (rule.debtAmountMinor): сумма в валюте долга. Вместе с amountMinor — своя пара
+   * «списание + сумма в валюте долга» (окно «Провести»); одна — вместо суммы плана, списание считается по debtRate.
+   */
+  debtAmountMinor?: Minor;
+  /** Курс на дату платежа: единиц валюты кошелька за 1 единицу валюты долга. Обязателен для такого плана, если списание не названо. */
+  debtRate?: number;
   toAmountMinor?: Minor | null;
   note?: string;
   fx?: { rate: number; source: string };
@@ -366,7 +374,11 @@ export function createTransactionsRepo(ctx: RepoContext): TransactionsRepo {
   }
 
   /** Поля операции по правилу за дату (rule читается из базы — переданный объект мог устареть). Внутри writeTx. */
-  async function fieldsFromRule(ruleId: UUID, date: IsoDate, over: { amountMinor?: unknown; toAmountMinor?: unknown; note?: unknown } = {}): Promise<TxFields> {
+  async function fieldsFromRule(
+    ruleId: UUID,
+    date: IsoDate,
+    over: { amountMinor?: unknown; toAmountMinor?: unknown; note?: unknown; debtAmountMinor?: unknown } = {},
+  ): Promise<TxFields> {
     const rule = await db.recurring_rules.get(ruleId);
     if (!rule) throw new ValidationError('Регулярный платёж не найден');
     const toAmountMinor =
@@ -379,8 +391,8 @@ export function createTransactionsRepo(ctx: RepoContext): TransactionsRepo {
       toAmountMinor,
       categoryId: rule.categoryId,
       debtId: rule.debtId,
-      // сумма в валюте долга — из плана; названная вручную сумма платежа с ней не согласуется (её задаёт форма проведения)
-      debtAmountMinor: over.amountMinor !== undefined ? null : rule.debtAmountMinor ?? null,
+      // сумма в валюте долга: названная явно; иначе из плана, но если вручную названа одна сумма платежа — её с планом не согласовать
+      debtAmountMinor: over.debtAmountMinor !== undefined ? over.debtAmountMinor : over.amountMinor !== undefined ? null : rule.debtAmountMinor ?? null,
       note: over.note ?? rule.note,
       occurredOn: date,
       recurringRuleId: rule.id,
@@ -405,7 +417,43 @@ export function createTransactionsRepo(ctx: RepoContext): TransactionsRepo {
       throw e;
     }
     if (remainingMinor <= 0) throw new DebtPlanStoppedError(`Долг «${debt.counterparty}» уже погашен: платёж не проведён`);
-    return remainingMinor < rule.amountMinor ? remainingMinor : undefined;
+    // план в валюте долга режется в ней же (остаток — в валюте долга), обычный — как раньше
+    return remainingMinor < (rule.debtAmountMinor ?? rule.amountMinor) ? remainingMinor : undefined;
+  }
+
+  /**
+   * Что передать в fieldsFromRule. План в валюте долга с кошельком другой валюты без названного списания: списание по курсу
+   * на дату платежа из суммы в валюте долга (последний платёж — по остатку, fitted). Остальное — как раньше.
+   */
+  async function overOf(
+    ruleId: UUID,
+    o: { amountMinor?: unknown; toAmountMinor?: unknown; note?: unknown; debtAmountMinor?: unknown; debtRate?: unknown },
+    fitted: Minor | undefined,
+  ): Promise<{ amountMinor?: unknown; toAmountMinor?: unknown; note?: unknown; debtAmountMinor?: unknown }> {
+    const { debtRate: rateRaw, ...rest } = o;
+    const rule = await db.recurring_rules.get(ruleId);
+    if (!rule || rule.debtAmountMinor == null) return fitted === undefined ? rest : { ...rest, amountMinor: fitted };
+    if (o.amountMinor !== undefined) return rest; // списание названо явно (окно «Провести»): сумма в валюте долга — названная или нет
+    const debtAmount = o.debtAmountMinor !== undefined ? reqPositiveMinor(o.debtAmountMinor, 'Сумма в валюте долга') : (fitted ?? rule.debtAmountMinor);
+    if (rateRaw !== undefined && (typeof rateRaw !== 'number' || !Number.isFinite(rateRaw) || rateRaw <= 0)) {
+      throw new ValidationError('Курс — число больше нуля');
+    }
+    const debtRate = rateRaw as number | undefined;
+    const [wallet, debt] = await Promise.all([db.wallets.get(rule.walletId), rule.debtId === null ? undefined : db.debts.get(rule.debtId)]);
+    if (!wallet || !debt) return { ...rest, debtAmountMinor: debtAmount }; // чего нет — объяснят проверки записи
+    if (wallet.currency === debt.currency) return { ...rest, amountMinor: debtAmount, debtAmountMinor: null }; // валюту кошелька с тех пор поменяли
+    if (debtRate === undefined) {
+      throw new ValidationError(`Нужен курс ${debt.currency} → ${wallet.currency}, чтобы посчитать списание по плану`);
+    }
+    let walletAmount: Minor;
+    try {
+      walletAmount = convertMinor(debtAmount, debt.currency, wallet.currency, debtRate);
+    } catch (e) {
+      if (e instanceof RangeError) throw new ValidationError('Сумма слишком велика для пересчёта по курсу');
+      throw e;
+    }
+    if (walletAmount <= 0) throw new ValidationError('Сумма слишком мала для пересчёта по курсу');
+    return { ...rest, amountMinor: walletAmount, debtAmountMinor: debtAmount };
   }
 
   return {
@@ -461,16 +509,20 @@ export function createTransactionsRepo(ctx: RepoContext): TransactionsRepo {
     async createFromRule(rule, date, opts = {}) {
       const ruleId = ruleIdOf(rule);
       const day = reqDate(date, 'Дата платежа');
-      const o = cleanPatch(opts, ['amountMinor', 'toAmountMinor', 'note', 'fx', 'fitToDebt', 'occurredOn'] as const, 'Операция по расписанию');
+      const o = cleanPatch(
+        opts,
+        ['amountMinor', 'toAmountMinor', 'note', 'fx', 'fitToDebt', 'occurredOn', 'debtAmountMinor', 'debtRate'] as const,
+        'Операция по расписанию',
+      );
       const fx = o.fx === undefined ? undefined : parseFx(o.fx);
       const paidOn = o.occurredOn === undefined ? day : reqDate(o.occurredOn, 'Дата оплаты');
       const id = await uuidV5(ruleId, day);
       return writeTx(ctx, scope(), async () => {
         const existing = await db.transactions.get(id);
         if (existing) return existing;
-        const fitted = o.fitToDebt === true && o.amountMinor === undefined ? await debtFit(ruleId) : undefined;
+        const fitted = o.fitToDebt === true && o.amountMinor === undefined && o.debtAmountMinor === undefined ? await debtFit(ruleId) : undefined;
         return insertNew(
-          await fieldsFromRule(ruleId, paidOn, fitted === undefined ? o : { ...o, amountMinor: fitted }),
+          await fieldsFromRule(ruleId, paidOn, await overOf(ruleId, o, fitted)),
           fx ?? null,
           id,
           false,

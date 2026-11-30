@@ -462,3 +462,88 @@ describe('«Пропущенные»: дата плана, закрытая от
     expect(screen.getAllByRole('button', { name: /^Вернуть платёж: / })).toHaveLength(1);
   });
 });
+
+/** «Я должен» банку $300; план «Банк: частями» — $100 с «Наличных» (TJS), в списании оценка 1 090 с. Курс из таблицы: 1 $ = 10,9 с. */
+const CROSS_PLAN = 'Банк: частями';
+function crossDeps(principal = 30_000) {
+  const ids = {} as Ids;
+  const td = opsDeps([table()], {
+    setup: async (s) => {
+      const cash = (await s.db.wallets.toArray()).find((w) => w.name === 'Наличные')!.id;
+      const debt = await s.debts.create({ direction: 'borrowed', counterparty: 'Банк', principalMinor: principal, currency: 'USD', openedOn: day(-30) });
+      const plan = await s.recurring.create({
+        kind: 'expense', walletId: cash, amountMinor: 109_000, debtAmountMinor: 10_000, frequency: 'monthly', startOn: TODAY, debtId: debt.id, note: CROSS_PLAN,
+      });
+      Object.assign(ids, { cash, debt: debt.id, plan: plan.id });
+    },
+  });
+  return { td, ids };
+}
+async function openCrossPost(principal?: number) {
+  const { td, ids } = crossDeps(principal);
+  await showApp(<RecurringPage />, td, '/recurring');
+  await findByRole('heading', { name: 'Регулярные платежи', level: 1 });
+  await waitFor(() => expect(screen.queryByText('Загрузка…')).toBeNull());
+  await user.click(await waitFor(() => screen.getByRole('button', { name: new RegExp(`^Провести: ${CROSS_PLAN}`) })));
+  const dlg = await findByRole('dialog', { name: 'Провести платёж' });
+  return { td, ids, dlg };
+}
+const field = (name: RegExp) => screen.getByRole('textbox', { name }) as HTMLInputElement;
+const digits = (el: HTMLInputElement) => el.value.replace(/\s/g, '');
+
+describe('«Провести» план по долгу в валюте долга с кошелька другой валюты', () => {
+  it('сумма в $ из плана, списание по курсу на сегодня; запись хранит и списание, и сумму в валюте долга', async () => {
+    const { td, ids, dlg } = await openCrossPost();
+    await waitFor(() => expect(digits(field(/^Сумма в \$/))).toBe('100'));
+    expect(digits(field(/^Спишется/))).toBe('1090');
+    expect(field(/^Курс: сколько с\. за 1 \$/).value).toBe('10,9');
+    await user.click(button(dlg, 'Провести'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const rows = await postedBy(td, ids.plan);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: 'expense', amountMinor: 109_000, debtAmountMinor: 10_000, debtId: ids.debt });
+    expect((await stateOf(storeOf(td), ids.debt)).remainingMinor).toBe(20_000);
+  });
+
+  it('правка курса пересчитывает списание, сумма в $ не меняется', async () => {
+    const { td, ids, dlg } = await openCrossPost();
+    await waitFor(() => expect(digits(field(/^Спишется/))).toBe('1090'));
+    const rate = field(/^Курс: сколько с\. за 1 \$/);
+    await user.clear(rate);
+    await user.type(rate, '11,5');
+    expect(digits(field(/^Спишется/))).toBe('1150');
+    expect(digits(field(/^Сумма в \$/))).toBe('100');
+    await user.click(button(dlg, 'Провести'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((await postedBy(td, ids.plan))[0]).toMatchObject({ amountMinor: 115_000, debtAmountMinor: 10_000 });
+  });
+
+  it('остаток долга $50 меньше взноса $100: в поле сразу 50, списание 545 с.', async () => {
+    const { td, ids, dlg } = await openCrossPost(5_000);
+    await waitFor(() => expect(digits(field(/^Сумма в \$/))).toBe('50'));
+    expect(digits(field(/^Спишется/))).toBe('545');
+    await user.click(button(dlg, 'Провести'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((await postedBy(td, ids.plan))[0]).toMatchObject({ amountMinor: 54_500, debtAmountMinor: 5_000 });
+    expect(await stateOf(storeOf(td), ids.debt)).toMatchObject({ remainingMinor: 0, settled: true });
+  });
+});
+
+describe('«Провести» на «Главной» для плана в чужой валюте', () => {
+  it('в одно касание не проводим: открывается окно со списанием и курсом', async () => {
+    const { td, ids } = crossDeps();
+    renderAppRoot(
+      <HideAmountsProvider>
+        <UpcomingWidget />
+      </HideAmountsProvider>,
+      { deps: td.deps },
+    );
+    await waitFor(() => {
+      if (td.stores.length === 0) throw new Error('База ещё открывается');
+    });
+    const b = await waitFor(() => screen.getByRole('button', { name: new RegExp(`^Провести: ${CROSS_PLAN}`) }));
+    act(() => b.click());
+    await findByRole('dialog', { name: 'Провести платёж' });
+    expect(await postedBy(td, ids.plan)).toHaveLength(0);
+  });
+});

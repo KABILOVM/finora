@@ -40,13 +40,15 @@ export function payoffPlan(remainingMinor: Minor, perMonthMinor: Minor, startOn:
  * MAX_PAYOFF_PAYMENTS. Нужна, когда долг вырос (пополнение), а план закончился бы раньше долга.
  */
 export function planEndFor(
-  rule: Pick<RecurringRule, 'frequency' | 'intervalN' | 'startOn' | 'amountMinor'>,
+  rule: Pick<RecurringRule, 'frequency' | 'intervalN' | 'startOn' | 'amountMinor'> & Partial<Pick<RecurringRule, 'debtAmountMinor'>>,
   remainingMinor: Minor,
   from: IsoDate,
 ): IsoDate | null {
   if (!Number.isSafeInteger(remainingMinor) || remainingMinor <= 0) return null;
-  if (!Number.isSafeInteger(rule.amountMinor) || rule.amountMinor <= 0) return null;
-  const payments = floorDiv(remainingMinor - 1, rule.amountMinor) + 1;
+  // остаток долга — в валюте долга: у плана с кошельком другой валюты платёж — его сумма в валюте долга, а не оценка списания
+  const perPayment = rule.debtAmountMinor ?? rule.amountMinor;
+  if (!Number.isSafeInteger(perPayment) || perPayment <= 0) return null;
+  const payments = floorDiv(remainingMinor - 1, perPayment) + 1;
   if (payments > MAX_PAYOFF_PAYMENTS) return null;
   // горизонт по числу платежей, а не до 2100 года: у ежедневного плана иначе набрались бы десятки тысяч дат
   const step = { daily: 1, weekly: 7, monthly: 31, yearly: 366 }[rule.frequency] * Math.max(1, rule.intervalN);

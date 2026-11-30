@@ -110,8 +110,14 @@ export function createRecurringRepo(ctx: RepoContext): RecurringRepo {
   async function verify(d: RuleData, prev?: RecurringRule): Promise<RuleData> {
     const { wallet, toWallet } = await loadWallets(ctx, d, prev);
     await checkCategoryOf(ctx, d);
-    await checkDebtLink(ctx, d, wallet, prev ? { debtId: prev.debtId } : undefined);
-    const full: RuleData = { ...d, toAmountMinor: resolveToAmount(d, wallet, toWallet) };
+    // Кошелёк плана в валюте долга сменили на кошелёк в валюте долга — сумма в валюте долга больше не нужна и снимается сама
+    let dd = d;
+    if (d.debtId !== null && d.debtAmountMinor !== null && prev !== undefined && d.walletId !== prev.walletId) {
+      const debt = await db.debts.get(d.debtId);
+      if (debt && debt.currency === wallet.currency) dd = { ...d, debtAmountMinor: null };
+    }
+    await checkDebtLink(ctx, dd, wallet, prev ? { debtId: prev.debtId } : undefined);
+    const full: RuleData = { ...dd, toAmountMinor: resolveToAmount(dd, wallet, toWallet) };
     checkTransferAmounts(full, wallet, toWallet);
     return parseRuleData(full as unknown as Record<string, unknown>, { requireToAmount: true });
   }

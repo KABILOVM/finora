@@ -37,7 +37,7 @@ export function DebtPlanCard({ debt, state, plans, today, busy, onEdit, onStop }
           return (
             <Card key={rule.id} data-testid="debt-plan">
               <p className="font-semibold">
-                <MoneyText minor={rule.amountMinor} currency={debt.currency} /> — {describeSchedule(rule).toLowerCase()}
+                <MoneyText minor={rule.debtAmountMinor ?? rule.amountMinor} currency={debt.currency} /> — {describeSchedule(rule).toLowerCase()}
                 {rule.endOn ? `, до ${ruDateShort(rule.endOn)}` : ''}
               </p>
               <p className="mt-1">

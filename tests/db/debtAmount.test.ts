@@ -193,3 +193,18 @@ describe('резервная копия', () => {
     expect(await other.db.transactions.where('debtId').equals(debt.id).count()).toBe(1);
   });
 });
+
+describe('регулярный платёж: смена кошелька', () => {
+  it('перенос плана в валюте долга на кошелёк в валюте долга убирает сумму в валюте долга', async () => {
+    const { store, cash, usd, debt } = await setup();
+    const r = await store.recurring.create({ kind: 'expense', walletId: cash.id, amountMinor: 115_000, debtAmountMinor: 10_000, debtId: debt.id, frequency: 'monthly', startOn: day });
+    const moved = await store.recurring.update(r.id, { walletId: usd.id, amountMinor: 10_000 });
+    expect(moved).toMatchObject({ walletId: usd.id, amountMinor: 10_000, debtAmountMinor: null });
+  });
+
+  it('но если кошелёк не менялся, лишняя сумма в валюте долга — ошибка, а не молчаливое стирание', async () => {
+    const { store, usd, debt } = await setup();
+    const r = await store.recurring.create({ kind: 'expense', walletId: usd.id, amountMinor: 10_000, debtId: debt.id, frequency: 'monthly', startOn: day });
+    await expect(store.recurring.update(r.id, { debtAmountMinor: 10_000 })).rejects.toThrow(/сумма в валюте долга не нужна/i);
+  });
+});

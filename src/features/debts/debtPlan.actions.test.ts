@@ -134,3 +134,21 @@ describe('savePayInParts: у долга один живой план', () => {
     expect(await rulesOf(lentId)).toHaveLength(1);
   });
 });
+
+describe('savePayInParts: кошелёк в другой валюте, чем долг', () => {
+  it('план хранит сумму в валюте долга и оценку списания; живой план у долга по-прежнему один', async () => {
+    const usdDebt = (await store.debts.create({ direction: 'borrowed', counterparty: 'Банк', principalMinor: 30_000, currency: 'USD', openedOn: '2026-10-03' })).id;
+    const rule = await savePayInParts(
+      store,
+      parts({ debtId: usdDebt, direction: 'borrowed', counterparty: 'Банк', amountMinor: 109_000, debtAmountMinor: 10_000, startOn: '2026-11-15', endOn: '2027-01-15' }),
+      newId(),
+    );
+    expect(rule).toMatchObject({ kind: 'expense', walletId: cash, amountMinor: 109_000, debtAmountMinor: 10_000, debtId: usdDebt });
+    await expect(savePayInParts(store, parts({ debtId: usdDebt, direction: 'borrowed', amountMinor: 109_000, debtAmountMinor: 10_000 }), newId())).rejects.toThrow(PLAN_EXISTS);
+  });
+
+  it('без суммы в валюте долга кошелёк другой валюты не принимается', async () => {
+    const usdDebt = (await store.debts.create({ direction: 'borrowed', counterparty: 'Банк', principalMinor: 30_000, currency: 'USD', openedOn: '2026-10-03' })).id;
+    await expect(savePayInParts(store, parts({ debtId: usdDebt, direction: 'borrowed', amountMinor: 109_000 }), newId())).rejects.toThrow(/укажите сумму в валюте долга/);
+  });
+});
