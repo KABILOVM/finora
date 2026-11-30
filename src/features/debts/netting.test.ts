@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { computeDebtState } from '@/domain/debts';
 import type { Debt, LocalRow } from '@/domain/types';
 import type { DebtItem } from './debtSummary';
-import { nettableCurrencies, planNetting } from './netting';
+import { crossNettablePairs, nettableCurrencies, planNetting } from './netting';
 import { groupByPerson } from './people';
 
 let n = 0;
@@ -137,5 +137,34 @@ describe('planNetting', () => {
         expect(Math.min(lentAfter, borrowedAfter)).toBe(0);
       }),
     );
+  });
+});
+
+describe('crossNettablePairs: зачёт долгов в разных валютах', () => {
+  it('«мне должны» в $ и «я должен» в сомони: одна пара; в одной валюте пар нет', () => {
+    const lentUsd = item({ currency: 'USD', principalMinor: 10_000 });
+    const borrowedTjs = item({ direction: 'borrowed', principalMinor: 100_000 });
+    expect(crossNettablePairs([lentUsd, borrowedTjs])).toEqual([
+      { lentDebtId: lentUsd.debt.id, borrowedDebtId: borrowedTjs.debt.id, lentCurrency: 'USD', borrowedCurrency: 'TJS' },
+    ]);
+    expect(crossNettablePairs([item(), item({ direction: 'borrowed' })])).toEqual([]);
+  });
+
+  it('по каждой паре валют — первая пара долгов в порядке списка; закрытые, погашенные и без остатка не участвуют', () => {
+    const l1 = item({ currency: 'USD' });
+    const l2 = item({ currency: 'USD' });
+    const closed = item({ direction: 'borrowed', closedAt: '2026-10-02T00:00:00.000Z' });
+    const settled = item({ direction: 'borrowed' }, [50_000]);
+    const b = item({ direction: 'borrowed', principalMinor: 20_000 });
+    const eur = item({ direction: 'borrowed', currency: 'EUR' });
+    expect(crossNettablePairs([l1, l2, closed, settled, b, eur]).map((p) => [p.lentDebtId, p.borrowedDebtId, p.borrowedCurrency])).toEqual([
+      [l1.debt.id, b.debt.id, 'TJS'],
+      [l1.debt.id, eur.debt.id, 'EUR'],
+    ]);
+  });
+
+  it('объединённый долг не участвует (как в зачёте одной валюты)', () => {
+    const lent = { ...item({ currency: 'USD' }), parts: [] };
+    expect(crossNettablePairs([lent, item({ direction: 'borrowed' })])).toEqual([]);
   });
 });

@@ -311,6 +311,58 @@ export async function saveNetting(store: Store, plan: NettingPlanInput): Promise
   );
 }
 
+export interface CrossNettingInput {
+  lentDebtId: UUID;
+  borrowedDebtId: UUID;
+  /** Кошелёк в валюте одного из двух долгов. */
+  walletId: UUID;
+  occurredOn: IsoDate;
+  note: string;
+  /** Сколько зачитывается из каждого долга — в его валюте. */
+  lentAmountMinor: Minor;
+  borrowedAmountMinor: Minor;
+  /** Сумма обоих платежей на кошельке (одна и та же — деньги на кошельке не меняются): равна сумме долга в валюте кошелька. */
+  walletAmountMinor: Minor;
+  lentTxId: UUID;
+  borrowedTxId: UUID;
+  fx?: { rate: number; source: string };
+}
+
+/**
+ * Взаимозачёт долгов в РАЗНЫХ валютах (мне должны $100, я должен 1 000 с.): два платежа на одну сумму кошелька в один день — доход по
+ * долгу «мне должны» и расход по долгу «я должен». Сторона в валюте кошелька пишется как есть, другая — с суммой в валюте долга.
+ * Остаток кошелька не меняется, оба долга уменьшаются. Одной транзакцией базы; повтор с теми же id ничего не дублирует.
+ */
+export async function saveCrossNetting(store: Store, p: CrossNettingInput): Promise<UUID[]> {
+  const { db } = store;
+  return db.transaction(
+    'rw',
+    [db.debts, db.transactions, db.wallets, db.categories, db.settings, db.recurring_rules, db.meta],
+    async (): Promise<UUID[]> => {
+      const ids = [p.lentTxId, p.borrowedTxId];
+      if (await db.transactions.get(p.lentTxId)) return ids;
+      const [wallet, lent, borrowed] = await Promise.all([db.wallets.get(p.walletId), db.debts.get(p.lentDebtId), db.debts.get(p.borrowedDebtId)]);
+      if (!wallet || !lent || !borrowed) throw new ValidationError('Кошелёк или долг не найден');
+      if (lent.currency === borrowed.currency) throw new ValidationError('Долги в одной валюте зачитываются обычным взаимозачётом');
+      if (wallet.currency !== lent.currency && wallet.currency !== borrowed.currency) {
+        throw new ValidationError(`Кошелёк «${wallet.name}» должен быть в валюте одного из долгов: ${lent.currency} или ${borrowed.currency}`);
+      }
+      const own = wallet.currency === lent.currency ? p.lentAmountMinor : p.borrowedAmountMinor;
+      if (own !== p.walletAmountMinor) throw new ValidationError('Сумма зачёта на кошельке должна совпадать с суммой долга в валюте кошелька');
+      const base = { walletId: p.walletId, categoryId: null, occurredOn: p.occurredOn, note: p.note.trim(), amountMinor: p.walletAmountMinor, ...(p.fx ? { fx: p.fx } : {}) };
+      await store.transactions.create(
+        { ...base, kind: paymentKind('lent'), debtId: p.lentDebtId, ...(wallet.currency !== lent.currency ? { debtAmountMinor: p.lentAmountMinor } : {}) },
+        { id: p.lentTxId },
+      );
+      await store.transactions.create(
+        { ...base, kind: paymentKind('borrowed'), debtId: p.borrowedDebtId, ...(wallet.currency !== borrowed.currency ? { debtAmountMinor: p.borrowedAmountMinor } : {}) },
+        { id: p.borrowedTxId },
+      );
+      return ids;
+    },
+  );
+}
+
 /** Отмена взаимозачёта: все его платежи убираются разом (мягкое удаление), остатки долгов возвращаются. */
 export function undoNetting(store: Store, txIds: readonly UUID[]): Promise<void> {
   const { db } = store;

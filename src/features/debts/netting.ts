@@ -66,3 +66,36 @@ export function planNetting(items: readonly DebtItem[], currency: CurrencyCode):
 
 /** Валюты человека, в которых зачёт возможен (есть обе стороны). */
 export const nettableCurrencies = (person: Pick<Person, 'totals'>): PersonTotals[] => person.totals.filter(canNet);
+
+/** Пара долгов человека в разных валютах, которую можно зачесть по курсу: «мне должны» в lentCurrency и «я должен» в borrowedCurrency. */
+export interface CrossNettingPair {
+  lentDebtId: UUID;
+  borrowedDebtId: UUID;
+  lentCurrency: CurrencyCode;
+  borrowedCurrency: CurrencyCode;
+}
+
+const hasRemaining = (it: DebtItem): it is DebtItem & { state: NonNullable<DebtItem['state']> } =>
+  it.parts === undefined && it.state !== null && it.debt.closedAt === null && it.debt.archivedAt === null && it.state.remainingMinor > 0;
+
+/**
+ * Пары валют, в которых у человека есть долг «мне должны» и долг «я должен» с остатком (зачёт по курсу). По каждой паре валют —
+ * первая пара долгов в порядке списка (ближайший срок первым); что осталось, зачитывается следующим разом. Объединённые, закрытые,
+ * архивные и погашенные долги не участвуют (как в зачёте одной валюты).
+ */
+export function crossNettablePairs(items: readonly DebtItem[]): CrossNettingPair[] {
+  const lent = items.filter((it) => it.debt.direction === 'lent' && hasRemaining(it));
+  const borrowed = items.filter((it) => it.debt.direction === 'borrowed' && hasRemaining(it));
+  const seen = new Set<string>();
+  const out: CrossNettingPair[] = [];
+  for (const l of lent) {
+    for (const b of borrowed) {
+      if (l.debt.currency === b.debt.currency) continue;
+      const key = `${l.debt.currency}|${b.debt.currency}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ lentDebtId: l.debt.id, borrowedDebtId: b.debt.id, lentCurrency: l.debt.currency, borrowedCurrency: b.debt.currency });
+    }
+  }
+  return out;
+}
