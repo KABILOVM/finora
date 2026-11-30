@@ -85,6 +85,7 @@ describe('настоящая схема: что напоминается, а ч�
       paid: await debt(user, { dueOn: '2026-10-10', counterparty: 'Погашен' }),
       overpaid: await debt(user, { dueOn: '2026-10-10', counterparty: 'Переплата' }),
       usdPay: await debt(user, { dueOn: '2026-10-10', counterparty: 'Валюта' }),
+      crossPaid: await debt(user, { dueOn: '2026-10-10', counterparty: 'Другая валюта, погашен' }),
       issueOnly: await debt(user, { dueOn: '2026-10-10', counterparty: 'Выдача', direction: 'borrowed' }),
       partial: await debt(user, { dueOn: '2026-10-10', counterparty: 'Частично' }),
       deadWallet: await debt(user, { dueOn: '2026-10-10', counterparty: 'Закрыт кошельком', principal: 500 }),
@@ -93,6 +94,7 @@ describe('настоящая схема: что напоминается, а ч�
     await tx(user, { walletId: w, occurredOn: '2026-10-01', kind: 'income', debtId: debts.paid, amount: 1000 });
     await tx(user, { walletId: w, occurredOn: '2026-10-01', kind: 'income', debtId: debts.overpaid, amount: 1500 });
     await tx(user, { walletId: wUsd, occurredOn: '2026-10-01', kind: 'income', debtId: debts.usdPay, amount: 1000 }); // другая валюта: не считается
+    await tx(user, { walletId: wUsd, occurredOn: '2026-10-01', kind: 'income', debtId: debts.crossPaid, amount: 90, debtAmount: 1000 }); // платёж с USD-кошелька по TJS-долгу: сумма в валюте долга гасит его целиком
     await tx(user, { walletId: w, occurredOn: '2026-10-01', kind: 'income', debtId: debts.issueOnly, amount: 1000 }); // получение долга, а не платёж
     await tx(user, { walletId: w, occurredOn: '2026-10-01', kind: 'income', debtId: debts.partial, amount: 400 });
     await tx(user, { walletId: w, occurredOn: '2026-10-02', kind: 'income', debtId: debts.partial, amount: 100, deleted: true }); // удалённая не считается

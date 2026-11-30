@@ -62,15 +62,17 @@ export interface TxOpts {
   baseAmount?: number;
   /** Только для перевода: кошелёк «куда». */
   toWalletId?: string;
+  /** Сумма в валюте долга (платёж по долгу с кошелька другой валюты). */
+  debtAmount?: number;
 }
 export async function tx(user: string, o: TxOpts): Promise<string> {
   const tid = o.id ?? id('c');
   const kind = o.kind ?? 'expense';
   await sql(
     user,
-    `insert into public.transactions (id, created_at, client_updated_at, device_id, deleted_at, kind, wallet_id, amount_minor, occurred_on, note, base_currency, base_amount_minor, debt_id, category_id, to_wallet_id, to_amount_minor)
-     values ($1, $2, $2, 'dev', $3, $4, $5, $6, $7, '', $9, $10, $8, $11, $12, $13)`,
-    [tid, TS, o.deleted ? TS : null, kind, o.walletId, o.amount ?? 100, o.occurredOn, o.debtId ?? null, o.baseCurrency ?? 'TJS', o.baseAmount ?? o.amount ?? 100, kind === 'transfer' ? null : (o.categoryId ?? null), kind === 'transfer' ? (o.toWalletId ?? null) : null, kind === 'transfer' ? (o.amount ?? 100) : null],
+    `insert into public.transactions (id, created_at, client_updated_at, device_id, deleted_at, kind, wallet_id, amount_minor, occurred_on, note, base_currency, base_amount_minor, debt_id, category_id, to_wallet_id, to_amount_minor, debt_amount_minor)
+     values ($1, $2, $2, 'dev', $3, $4, $5, $6, $7, '', $9, $10, $8, $11, $12, $13, $14)`,
+    [tid, TS, o.deleted ? TS : null, kind, o.walletId, o.amount ?? 100, o.occurredOn, o.debtId ?? null, o.baseCurrency ?? 'TJS', o.baseAmount ?? o.amount ?? 100, kind === 'transfer' ? null : (o.categoryId ?? null), kind === 'transfer' ? (o.toWalletId ?? null) : null, kind === 'transfer' ? (o.amount ?? 100) : null, o.debtAmount ?? null],
   );
   return tid;
 }

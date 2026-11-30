@@ -270,6 +270,10 @@ describe('разбор строк базы (имена колонок — как
     expect(parseDebtRow({ id: RULE, direction: 'lent', counterparty: 'К', principal_minor: '5', currency: 'TJS', due_on: '2026-10-10' })).toBeNull();
     expect(parseDebtTxRow({ debt_id: RULE.toUpperCase(), wallet_id: U, kind: 'income', amount_minor: 3 })).toEqual({ debtId: RULE, walletId: U, kind: 'income', amountMinor: 3 });
     expect(parseDebtTxRow({ debt_id: RULE, wallet_id: U, kind: 'income', amount_minor: '3' })).toBeNull();
+    // сумма в валюте долга (раздел 22): число — берём, null и мусор — как будто её нет
+    expect(parseDebtTxRow({ debt_id: RULE, wallet_id: U, kind: 'income', amount_minor: 3, debt_amount_minor: 1000 })).toEqual({ debtId: RULE, walletId: U, kind: 'income', amountMinor: 3, debtAmountMinor: 1000 });
+    expect(parseDebtTxRow({ debt_id: RULE, wallet_id: U, kind: 'income', amount_minor: 3, debt_amount_minor: null })).toEqual({ debtId: RULE, walletId: U, kind: 'income', amountMinor: 3 });
+    expect(parseDebtTxRow({ debt_id: RULE, wallet_id: U, kind: 'income', amount_minor: 3, debt_amount_minor: '5' })).toEqual({ debtId: RULE, walletId: U, kind: 'income', amountMinor: 3 });
     expect(parseSubscriptionRow({ id: RULE, endpoint: 'https://fcm.googleapis.com/x', p256dh: 'k', auth_secret: 's' })).toEqual({ id: RULE, endpoint: 'https://fcm.googleapis.com/x', p256dh: 'k', authSecret: 's' });
     expect(parseSubscriptionRow({ id: RULE, endpoint: 5, p256dh: 'k', auth_secret: 's' })).toBeNull();
   });

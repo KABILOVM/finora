@@ -581,6 +581,8 @@ export interface DebtTxLite {
   kind: string;
   walletId: string;
   amountMinor: number;
+  /** Сумма в валюте долга: у платежа с кошелька другой валюты (раздел 22 схемы); у остальных нет. */
+  debtAmountMinor?: number | null;
 }
 
 export interface PushSub {
@@ -711,8 +713,9 @@ export function debtDueKind(dueOn: unknown, today: IsoDate): DebtDueKind | null 
 
 /**
  * Остаток долга — как domain/debts.ts: исходная сумма плюс проценты минус платежи. Платёж — живая операция этого долга того вида, что
- * «возврат» для направления (мне должны → доход, я должен → расход) в кошельке ТОЙ ЖЕ валюты, что долг. Остальные
- * (другая валюта, неизвестный кошелёк, выдача долга, перевод) в остаток не входят. Не меньше 0. Считает точно (BigInt).
+ * «возврат» для направления (мне должны → доход, я должен → расход). С кошелька ТОЙ ЖЕ валюты, что долг, он гасит свою сумму; с кошелька
+ * другой валюты — сумму в валюте долга (debtAmountMinor), а без неё в остаток не входит. Остальные (неизвестный кошелёк, выдача
+ * долга, перевод) тоже не входят. Не меньше 0. Считает точно (BigInt).
  */
 export function debtRemainingMinor(
   debt: Pick<DebtLite, 'id' | 'direction' | 'principalMinor' | 'interestMinor' | 'currency'>,
@@ -726,8 +729,14 @@ export function debtRemainingMinor(
   for (const t of txs) {
     if (t.debtId !== debt.id || t.kind !== payKind) continue;
     if (!Number.isSafeInteger(t.amountMinor) || t.amountMinor <= 0) continue;
-    if (currencyByWallet.get(t.walletId) !== debt.currency) continue;
-    paid += BigInt(t.amountMinor);
+    const walletCurrency = currencyByWallet.get(t.walletId);
+    if (walletCurrency === undefined) continue;
+    if (walletCurrency === debt.currency) {
+      paid += BigInt(t.amountMinor);
+      continue;
+    }
+    const inDebtCurrency = t.debtAmountMinor;
+    if (typeof inDebtCurrency === 'number' && Number.isSafeInteger(inDebtCurrency) && inDebtCurrency > 0) paid += BigInt(inDebtCurrency);
   }
   const left = BigInt(debt.principalMinor) + interest - paid;
   return left > 0n ? left : 0n;
@@ -1094,7 +1103,14 @@ export function parsePlanDebtRow(row: unknown): PlanDebtLite | null {
 export function parseDebtTxRow(row: unknown): DebtTxLite | null {
   if (!isRec(row) || typeof row.debt_id !== 'string' || typeof row.wallet_id !== 'string') return null;
   if (typeof row.kind !== 'string' || typeof row.amount_minor !== 'number') return null;
-  return { debtId: row.debt_id.toLowerCase(), kind: row.kind, walletId: row.wallet_id.toLowerCase(), amountMinor: row.amount_minor };
+  const inDebtCurrency = row.debt_amount_minor;
+  return {
+    debtId: row.debt_id.toLowerCase(),
+    kind: row.kind,
+    walletId: row.wallet_id.toLowerCase(),
+    amountMinor: row.amount_minor,
+    ...(typeof inDebtCurrency === 'number' ? { debtAmountMinor: inDebtCurrency } : {}),
+  };
 }
 
 export function parseBudgetRow(row: unknown): LevelBudget | null {
@@ -1371,7 +1387,7 @@ export function createPostgrestStore(opts: { base: string; key: string; fetchImp
         const rows = await allRows(
           'transactions',
           [
-            ['select', 'id,debt_id,kind,wallet_id,amount_minor'],
+            ['select', 'id,debt_id,kind,wallet_id,amount_minor,debt_amount_minor'],
             ['user_id', `eq.${userId}`],
             ['deleted_at', 'is.null'],
             ['debt_id', `in.(${part.join(',')})`],
