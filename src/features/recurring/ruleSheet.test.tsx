@@ -351,3 +351,45 @@ describe('правка и архив', () => {
     expect((await rules(td))[0]).toMatchObject({ amountMinor: 70_000, note: 'Аренда квартиры' });
   });
 });
+
+describe('правка плана «Платить частями» в валюте долга', () => {
+  const planOf = async (s: Store, ids: Ids) => {
+    const debt = await s.debts.create({ direction: 'borrowed', counterparty: 'Али', principalMinor: 100_000, currency: 'USD', openedOn: '2026-09-01' });
+    await mk(s, { walletId: ids.cash, amountMinor: 109_000, debtAmountMinor: 10_000, debtId: debt.id, note: 'Али: частями' });
+  };
+  const openPlan = async () => {
+    await user.click(screen.getByRole('button', { name: /^Али: частями/ }));
+    await findByRole('dialog', { name: 'Правка платежа' });
+  };
+  const amountField = () => screen.getByRole('textbox', { name: /^Сумма/ }) as HTMLInputElement;
+
+  it('в поле суммы — сумма в валюте долга (100, а не 1 090 с.); сохранение без изменений ничего не пишет', async () => {
+    const td = await openPage(planOf);
+    const before = (await rules(td))[0];
+    await openPlan();
+    expect(amountField().value).toBe('100');
+    await save();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((await rules(td))[0]).toEqual(before);
+  });
+
+  it('новая сумма записывается в валюте долга, а списание плана пересчитывается по курсу (200 $ → 2 180 с.)', async () => {
+    const td = await openPage(planOf);
+    await openPlan();
+    await user.clear(amountField());
+    await user.type(amountField(), '200');
+    await save();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((await rules(td))[0]).toMatchObject({ debtAmountMinor: 20_000, amountMinor: 218_000 });
+  });
+
+  it('кошелёк сменили на кошелёк в валюте долга: сумма плана остаётся 100 $ (а не 1 090 $), сумма в валюте долга снимается', async () => {
+    const td = await openPage(planOf);
+    await openPlan();
+    await pick('Кошелёк', 'Кошелёк', 'Доллары · USD');
+    await save();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const usd = (await storeOf(td).db.wallets.toArray()).find((w) => w.name === 'Доллары');
+    expect((await rules(td))[0]).toMatchObject({ walletId: usd?.id, amountMinor: 10_000, debtAmountMinor: null });
+  });
+});

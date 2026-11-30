@@ -3,12 +3,15 @@ import { Badge } from '@/components/Badge';
 import { Card } from '@/components/Card';
 import { Icon } from '@/components/Icon';
 import { MoneyText } from '@/components/MoneyText';
+import { currencyInfo } from '@/domain/currency';
 import { normalizeDebtCategory } from '@/domain/debtCategory';
+import { debtFxDiff, loanRateOf } from '@/domain/debtFx';
 import type { DebtState } from '@/domain/debts';
 import { formatMinor } from '@/domain/money';
 import type { Debt, IsoDate, LocalRow } from '@/domain/types';
 import { cn } from '@/lib/cn';
 import { formatDayLabel } from '@/lib/dates';
+import { formatRate } from '@/features/transactions/txForm';
 import { dueInfo, interestTermsLine, progressPercent, REMAINING_LABEL, repaidWord, ruDateShort } from './debtText';
 import { DebtBar } from './DebtRow';
 
@@ -27,10 +30,12 @@ export interface DebtSummaryCardProps {
   today: IsoDate;
   /** Категории долга, если их надо показать не по самому долгу: у объединения их несколько (по частям). */
   categories?: readonly string[];
+  /** Показать курс займа и курсовую разницу (только у отдельного долга: у объединения платежи разных долгов). */
+  fx?: boolean;
 }
 
 /** Главная карточка страницы долга: остаток крупно, оплачено, переплата, срок, дата, как двигались деньги, заметка. */
-export function DebtSummaryCard({ debt, state, today, categories }: DebtSummaryCardProps) {
+export function DebtSummaryCard({ debt, state, today, categories, fx = false }: DebtSummaryCardProps) {
   const closed = debt.closedAt !== null;
   const due = dueInfo(debt.dueOn, today, !closed && !state.settled);
   const percent = progressPercent(state.paidMinor, state.totalMinor);
@@ -38,6 +43,9 @@ export function DebtSummaryCard({ debt, state, today, categories }: DebtSummaryC
   const cur = debt.currency;
   const own = normalizeDebtCategory(debt.category ?? '');
   const shownCategories = categories ?? (own === '' ? [] : [own]);
+  // Курсовая разница — справка в базовой валюте: нет курса займа или снимков платежей в той же базе — не показываем
+  const loan = fx ? loanRateOf(debt, state.entries) : null;
+  const fxDiff = fx ? debtFxDiff({ direction: debt.direction, debtCurrency: cur, payments: state.payments, loan }) : null;
   return (
     <Card aria-label="Остаток долга" data-testid="debt-summary">
       <div className="flex flex-wrap items-center gap-2">
@@ -81,6 +89,21 @@ export function DebtSummaryCard({ debt, state, today, categories }: DebtSummaryC
         <Line label="Оплачено">
           <MoneyText minor={state.paidMinor} currency={cur} tone="none" />
         </Line>
+        {loan !== null && loan.base !== cur && (
+          <Line label="Курс займа">
+            <span data-testid="debt-loan-rate">
+              1 {currencyInfo(cur).symbol} = {formatRate(loan.rate)} {currencyInfo(loan.base).symbol}
+            </span>
+          </Line>
+        )}
+        {fxDiff !== null && (
+          <Line label="Курсовая разница">
+            <span data-testid="debt-fx-diff">
+              <MoneyText minor={fxDiff.diffMinor} currency={fxDiff.baseCurrency} sign="always" />
+            </span>
+            <span className="block text-sm text-muted">только для справки: в расходы и доходы не входит</span>
+          </Line>
+        )}
         {state.overpaidMinor > 0 && (
           <Line label="Переплата" strong>
             <span className="text-warning">

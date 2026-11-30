@@ -6,14 +6,19 @@ import type { CurrencyCode, DebtDirection, LocalRow, Minor, Wallet } from '@/dom
 import { FieldGroup } from '@/features/transactions/FieldGroup';
 import { FxNotice } from '@/features/transactions/FxNotice';
 import { endSentence } from '@/features/transactions/txDisplay';
+import { CrossFxFields } from './CrossFxFields';
+import type { CrossFx } from './useCrossFx';
 import type { WalletFx } from './useWalletFx';
 
 export interface DebtMoneySectionProps {
   direction: DebtDirection;
   currency: CurrencyCode;
   amountMinor: Minor | null;
-  /** Кошельки в валюте долга (не архивные). */
+  /** Кошельки (не архивные): в любой валюте — если она не валюта долга, сумма пересчитывается по курсу (поле «Спишется»). */
   candidates: readonly LocalRow<Wallet>[];
+  /** Три связанных поля для кошелька в другой валюте (нужны, только когда выбран такой кошелёк). */
+  crossFx: CrossFx;
+  crossError?: string | null;
   /** Человек оставил галочку «Записать движение денег». */
   wanted: boolean;
   onWanted: (on: boolean) => void;
@@ -42,6 +47,8 @@ export function DebtMoneySection({
   fx,
   fxError,
   walletError,
+  crossFx,
+  crossError,
   topUp = false,
 }: DebtMoneySectionProps) {
   const titleId = useId();
@@ -49,7 +56,11 @@ export function DebtMoneySection({
   const noWallet = candidates.length === 0;
   const on = wanted && !noWallet;
   const wallet = candidates.find((w) => w.id === walletId);
-  const sum = amountMinor !== null && amountMinor > 0 ? formatMinor(amountMinor, currency) : topUp ? 'сумма пополнения' : 'сумма долга';
+  const cross = wallet !== undefined && wallet.currency !== currency;
+  const debtSum = amountMinor !== null && amountMinor > 0 ? formatMinor(amountMinor, currency) : topUp ? 'сумма пополнения' : 'сумма долга';
+  // кошелёк в другой валюте: с него уйдёт (на него придёт) пересчитанная сумма
+  const walletMinor = crossFx.state.walletMinor;
+  const sum = cross && wallet && walletMinor !== null && walletMinor > 0 ? formatMinor(walletMinor, wallet.currency) : debtSum;
   const what = topUp ? 'Сумма пополнения' : 'Сумма долга';
   const paper = topUp ? 'Пополнение' : 'Долг';
 
@@ -79,8 +90,8 @@ export function DebtMoneySection({
 
       {noWallet && (
         <p className="text-sm font-medium text-warning" data-testid="debt-paper-note">
-          Нет кошелька в валюте {currency}, поэтому {paper.toLowerCase()} запишется «на бумаге»: остатки кошельков не изменятся. Чтобы
-          деньги двигались, сначала создайте кошелёк в {currency} на экране «Кошельки».{' '}
+          Нет кошельков, поэтому {paper.toLowerCase()} запишется «на бумаге»: остатки кошельков не изменятся. Чтобы деньги двигались,
+          сначала создайте кошелёк на экране «Кошельки».{' '}
           <Link to="/wallets" className="inline-flex min-h-[44px] items-center font-semibold text-brand">
             Открыть кошельки
           </Link>
@@ -113,7 +124,8 @@ export function DebtMoneySection({
               {topUp ? 'Дата операции — дата пополнения.' : 'Дата операции — дата долга.'}
             </p>
           )}
-          <FxNotice fx={fx.view} amountMinor={amountMinor} rateText={fx.rateText} onRateText={fx.setRateText} error={fxError} />
+          {cross && wallet && <CrossFxFields debtCurrency={currency} walletCurrency={wallet.currency} fx={crossFx} error={crossError} hideDebtAmount />}
+          <FxNotice fx={fx.view} amountMinor={cross ? walletMinor : amountMinor} rateText={fx.rateText} onRateText={fx.setRateText} error={fxError} />
         </>
       )}
     </section>

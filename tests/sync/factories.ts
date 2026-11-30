@@ -97,6 +97,7 @@ export function makeTransaction(overrides: Partial<Transaction> = {}): Transacti
     recurringRuleId: null,
     foreignCurrency: null,
     foreignAmountMinor: null,
+    debtAmountMinor: null,
     ...overrides,
   };
 }
@@ -137,6 +138,8 @@ export function makeDebt(overrides: Partial<Debt> = {}): Debt {
     mergedIntoId: null,
     category: '',
     currency: 'TJS',
+    loanFxRate: null,
+    loanFxBase: null,
     openedOn: '2026-09-01',
     dueOn: null,
     note: '',
@@ -168,6 +171,7 @@ export function makeRecurringRule(overrides: Partial<RecurringRule> = {}): Recur
     toAmountMinor: transfer ? amountMinor : null,
     categoryId: null,
     debtId: null,
+    debtAmountMinor: null,
     note: '',
     frequency: 'monthly',
     intervalN: 1,

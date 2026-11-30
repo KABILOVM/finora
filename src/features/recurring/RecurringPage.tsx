@@ -16,6 +16,8 @@ import type { IsoDate, LocalRow, RecurringRule } from '@/domain/types';
 import { cn } from '@/lib/cn';
 import { pluralRu } from '@/lib/plural';
 import { useAutoPostFailures } from '@/recurring/autoPostState';
+import { restoredCrossDebit } from '@/recurring/fx';
+import { useRates } from '@/rates/hooks';
 import { monthlyTotals } from '@/recurring/monthly';
 import type { RuleFormState } from '@/recurring/ruleForm';
 import { AUTO_POST_MAX_AGE_DAYS } from '@/recurring/plan';
@@ -82,6 +84,7 @@ function Collapsible({ title, open, onToggle, children }: { title: string; open:
 export default function RecurringPage() {
   const store = useStore();
   const toast = useToast();
+  const { getRate } = useRates();
   const today = useToday();
   const rules = useRecurringRules({ includeArchived: true });
   const upcoming = useUpcoming(SOON_DAYS, { today });
@@ -217,8 +220,17 @@ export default function RecurringPage() {
   const restoreSkipped = (txId: string) =>
     guarded(`tx:${txId}`, async () => {
       try {
-        await store.transactions.restore(txId);
-        toast.success('Платёж возвращён и записан в операции');
+        const restored = await store.transactions.restore(txId);
+        // План в валюте долга: списание — по курсу на сегодня, а не по оценке, посчитанной при создании плана
+        const cross = restoredCrossDebit(restored, lookups.debts.get(restored.debtId ?? ''), lookups.wallets.get(restored.walletId), getRate);
+        if (cross?.kind === 'repriced' && cross.amountMinor !== restored.amountMinor) {
+          await store.transactions.update(txId, { amountMinor: cross.amountMinor });
+        }
+        toast.success(
+          cross?.kind === 'no-rate'
+            ? 'Платёж возвращён и записан в операции по оценке плана: курса на сегодня нет, проверьте списание'
+            : 'Платёж возвращён и записан в операции',
+        );
       } catch (e) {
         fail(e, 'Не удалось вернуть платёж. Он остался пропущенным.');
       }

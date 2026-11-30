@@ -4,7 +4,7 @@ import { ensureSeeded, newId, openStore, summarizeMonth, ValidationError, type S
 import { computeBalances } from '@/domain/balances';
 import { computeDebtState } from '@/domain/debts';
 import { occurrencesBetween } from '@/domain/schedule';
-import { saveNetting, savePayInParts, undoNetting, type NettingPlanInput } from './debtActions';
+import { saveCrossNetting, saveNetting, savePayInParts, undoNetting, type CrossNettingInput, type NettingPlanInput } from './debtActions';
 import { payoffPlan } from './payoff';
 
 let store: Store;
@@ -180,5 +180,70 @@ describe('savePayInParts: регулярный платёж по долгу', ()
   it('кошелёк в чужой валюте — ошибка, правило не создано', async () => {
     await expect(savePayInParts(store, partsPlan({ walletId: usd }), newId())).rejects.toBeInstanceOf(ValidationError);
     expect(await store.db.recurring_rules.toArray()).toHaveLength(0);
+  });
+});
+
+describe('saveCrossNetting: зачёт долгов в разных валютах через один кошелёк', () => {
+  let usdLent: string; // мне должны $100
+  let tjsBorrowed: string; // я должен 1 000 с.
+
+  beforeEach(async () => {
+    usdLent = (await store.debts.create({ direction: 'lent', counterparty: 'Саид', principalMinor: 10_000, currency: 'USD', openedOn: '2026-10-01' })).id;
+    tjsBorrowed = (await store.debts.create({ direction: 'borrowed', counterparty: 'Саид', principalMinor: 100_000, currency: 'TJS', openedOn: '2026-10-02' })).id;
+  });
+
+  const cross = (over: Partial<CrossNettingInput> = {}): CrossNettingInput => ({
+    lentDebtId: usdLent,
+    borrowedDebtId: tjsBorrowed,
+    walletId: cash,
+    occurredOn: '2026-10-10',
+    note: 'Взаимозачёт',
+    lentAmountMinor: 9_091,
+    borrowedAmountMinor: 100_000,
+    walletAmountMinor: 100_000,
+    lentTxId: newId(),
+    borrowedTxId: newId(),
+    ...over,
+  });
+
+  it('кошелёк в сомони: платёж по $-долгу несёт сумму в валюте долга, по сомони-долгу — нет; деньги на кошельке не меняются', async () => {
+    const before = await balance(cash);
+    const p = cross();
+    const ids = await saveCrossNetting(store, p);
+    expect(ids).toEqual([p.lentTxId, p.borrowedTxId]);
+    expect(await store.db.transactions.get(p.lentTxId)).toMatchObject({ kind: 'income', amountMinor: 100_000, debtAmountMinor: 9_091, debtId: usdLent });
+    expect(await store.db.transactions.get(p.borrowedTxId)).toMatchObject({ kind: 'expense', amountMinor: 100_000, debtAmountMinor: null, debtId: tjsBorrowed });
+    expect(await balance(cash)).toBe(before);
+    expect(await remaining(usdLent)).toBe(909);
+    expect(await remaining(tjsBorrowed)).toBe(0);
+  });
+
+  it('кошелёк в долларах: наоборот', async () => {
+    const p = cross({ walletId: usd, walletAmountMinor: 9_091, fx: { rate: 10.9, source: 'manual' } });
+    await saveCrossNetting(store, p);
+    expect(await store.db.transactions.get(p.lentTxId)).toMatchObject({ amountMinor: 9_091, debtAmountMinor: null });
+    expect(await store.db.transactions.get(p.borrowedTxId)).toMatchObject({ amountMinor: 9_091, debtAmountMinor: 100_000 });
+    expect(await balance(usd)).toBe(0);
+  });
+
+  it('кошелёк не в валюте ни одного из долгов — ошибка, ничего не записано', async () => {
+    const eur = (await store.wallets.create({ name: 'Евро', currency: 'EUR', kind: 'cash', openingBalanceMinor: 0, color: '#000000', icon: '€' })).id;
+    const before = (await live()).length;
+    await expect(saveCrossNetting(store, cross({ walletId: eur, fx: { rate: 12, source: 'manual' } }))).rejects.toThrow(ValidationError);
+    expect((await live()).length).toBe(before);
+  });
+
+  it('сумма кошелька не совпала с суммой долга в валюте кошелька — ошибка', async () => {
+    await expect(saveCrossNetting(store, cross({ walletAmountMinor: 99_999 }))).rejects.toThrow(/сумм/i);
+  });
+
+  it('повтор с теми же id ничего не дублирует; undoNetting возвращает остатки', async () => {
+    const p = cross();
+    await saveCrossNetting(store, p);
+    await saveCrossNetting(store, p);
+    expect((await live()).filter((t) => t.debtId !== null)).toHaveLength(2);
+    await undoNetting(store, [p.lentTxId, p.borrowedTxId]);
+    expect(await remaining(usdLent)).toBe(10_000);
+    expect(await remaining(tjsBorrowed)).toBe(100_000);
   });
 });

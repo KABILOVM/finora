@@ -6,6 +6,7 @@ import type { Store } from '@/db';
 import { computeBalances } from '@/domain/balances';
 import { formatMinor } from '@/domain/money';
 import {
+  chip,
   chipLabels,
   currentPath,
   LocationProbe,
@@ -250,11 +251,67 @@ describe('страница долга: платежи', () => {
     expect((await debtTxs(td)).filter((t) => t.kind === 'income')).toHaveLength(0);
   });
 
-  it('нет кошелька в валюте долга: объяснение, платёж записать нельзя', async () => {
+  it('нет кошелька в валюте долга: платёж всё равно можно записать — с кошелька другой валюты', async () => {
     await show(undefined, { debt: { currency: 'EUR' }, issue: false });
     const dlg = await openPayment();
-    expect(text(dlg)).toContain('Нет кошелька в валюте EUR');
-    expect((button('Записать платёж') as HTMLButtonElement).disabled).toBe(true);
+    expect(text(dlg)).not.toContain('Нет кошелька');
+    expect((button('Записать платёж') as HTMLButtonElement).disabled).toBe(false);
+    expect(chipLabels('Кошелёк').sort()).toEqual(['Доллары', 'Наличные']);
+  });
+
+  it('долг в долларах гасится с сомони-кошелька: сумма в $ — якорь, списание по курсу, курс можно поправить', async () => {
+    const { td, ids } = await show(undefined, { debt: { currency: 'USD', principalMinor: 10_000 }, issue: false });
+    await openPayment();
+    await user.click(chip('Кошелёк', 'Наличные'));
+    const writeOff = () => screen.getByRole('textbox', { name: /^Спишется/ }) as HTMLInputElement;
+    const rate = () => screen.getByRole('textbox', { name: /^Курс: сколько с\. за 1 \$/ }) as HTMLInputElement;
+    expect(amountField().value).toBe('100');
+    expect(writeOff().value.replace(/\s/g, '')).toBe('1090');
+    expect(rate().value).toBe('10,9');
+    await user.clear(rate());
+    await user.type(rate(), '11,5');
+    expect(writeOff().value.replace(/\s/g, '')).toBe('1150');
+    expect(amountField().value).toBe('100'); // сумма в долларах не меняется от курса
+    await user.click(button('Записать платёж'));
+    await closed('Платёж по долгу');
+    expect((await debtTxs(td))[0]).toMatchObject({ walletId: ids.cash, kind: 'income', amountMinor: 115_000, debtAmountMinor: 10_000, baseAmountMinor: 115_000 });
+    await waitFor(() => expect(remaining()).toBe(fmt(0, 'USD')));
+    const list = text(document.querySelector('[aria-label="Платежи по долгу"]'));
+    expect(list).toContain(fmt(10_000, 'USD'));
+    expect(list).toContain(fmt(115_000));
+  });
+
+  it('платёж с другого кошелька больше остатка в валюте долга: та же переплата с подтверждением', async () => {
+    const { td } = await show(undefined, { debt: { currency: 'USD', principalMinor: 10_000 }, issue: false });
+    await openPayment();
+    await user.click(chip('Кошелёк', 'Наличные'));
+    await eraseAmount(3);
+    await tapAmount('150');
+    expect(screen.getByRole('group', { name: 'Переплата' })).toBeTruthy();
+    await user.click(button('Записать платёж'));
+    expect(await debtTxs(td)).toHaveLength(0);
+    await user.click(screen.getByRole('checkbox', { name: 'Это переплата — записать платёж полностью' }));
+    await user.click(button('Записать платёж'));
+    await closed('Платёж по долгу');
+    expect((await debtTxs(td))[0]).toMatchObject({ amountMinor: 163_500, debtAmountMinor: 15_000 });
+  });
+
+  it('кошелёк в валюте долга: одно поле суммы, полей списания и курса долга нет', async () => {
+    await show(undefined, { debt: { currency: 'USD', principalMinor: 10_000 }, issue: false });
+    await openPayment();
+    expect(screen.queryByRole('textbox', { name: /^Спишется/ })).toBeNull();
+    expect(document.querySelector('[data-testid="cross-fx"]')).toBeNull();
+  });
+
+  it('списание 0 при кросс-валютном платеже — понятная ошибка, платёж не записан', async () => {
+    const { td } = await show(undefined, { debt: { currency: 'USD', principalMinor: 10_000 }, issue: false });
+    await openPayment();
+    await user.click(chip('Кошелёк', 'Наличные'));
+    const writeOff = screen.getByRole('textbox', { name: /^Спишется/ }) as HTMLInputElement;
+    await user.clear(writeOff);
+    await user.click(button('Записать платёж'));
+    expect(text(screen.getByRole('dialog', { name: 'Платёж по долгу' }))).toContain('Сумма списания должна быть больше нуля');
+    expect(await debtTxs(td)).toHaveLength(0);
   });
 
   it('долг в долларах: платёж идёт в долларовый кошелёк, курс записан снимком', async () => {
@@ -268,10 +325,11 @@ describe('страница долга: платежи', () => {
     expect(tx).toMatchObject({ walletId: ids.usd, amountMinor: 10_000, baseAmountMinor: 109_000, fxRate: 10.9, fxSource: 'nbt' });
   });
 
-  it('кошелёк другой валюты в платёж выбрать нельзя: в списке только кошельки валюты долга', async () => {
+  it('в списке кошельков платежа есть и кошельки других валют; по умолчанию выбран кошелёк валюты долга', async () => {
     await show();
     await openPayment();
-    expect(chipLabels('Кошелёк')).toEqual(['Наличные']);
+    expect(chipLabels('Кошелёк').sort()).toEqual(['Доллары', 'Наличные']);
+    expect(document.querySelector('[data-testid="cross-fx"]')).toBeNull();
   });
 
   it('удаление платежа: подтверждение, остаток вернулся; «Отменить» возвращает платёж', async () => {

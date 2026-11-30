@@ -15,7 +15,7 @@ import type {
   Wallet,
 } from '@/domain/types';
 import { TABLE_SPECS, type SyncTableName } from '@/sync/tables';
-import { checkDebtCurrencies, checkDebtPins, checkPlanRefs, checkTransferFees } from './backupChecks';
+import { checkDebtCurrencies, checkDebtPins, checkPlanRefs, checkTransferFees, dropRedundantDebtAmounts } from './backupChecks';
 import { withAccountIds, withBudgetIds } from './backupRecode';
 import { BACKUP_FORMAT, BACKUP_VERSION, parseBackup, type BackupFile } from './backupSchema';
 import { fail } from './errors';
@@ -237,6 +237,7 @@ export async function importBackup(store: Store, data: unknown, options: ImportO
     for (const g of file.savingsGoals) {
       if (g.walletId !== null && !wallets.has(g.walletId)) fail(`Резервная копия: цель «${g.name}» ссылается на несуществующий кошелёк`);
     }
+    dropRedundantDebtAmounts(transactions, t.winners, rules, rr.winners, wallets, debts);
     checkPlanRefs(file, { wallets, categories, debts, rules }, { debts: dbt.winners, rules: rr.winners, budgets: b.winners });
     checkDebtPins(debtsBefore, debts, dbt.winners, transactions, t.winners, rules, rr.winners);
     checkDebtCurrencies(transactions, t.winners, wallets, debts);

@@ -287,17 +287,20 @@ test.describe('18. Долги и кредиты', () => {
     expect(await walletRowText(page, 'Наличные')).toMatch(money('−200 с.'));
   });
 
-  test('нет кошелька в валюте долга: долг «на бумаге» с пояснением; итог по каждой валюте отдельно', async ({ page }, testInfo) => {
+  test('долг в чужой валюте: деньги по умолчанию идут с другого кошелька по курсу, можно «на бумаге»; итог по каждой валюте отдельно', async ({ page }, testInfo) => {
     await pinClock(page);
     await openApp(page);
     await goSection(page, 'Долги');
     await page.getByRole('button', { name: 'Новый долг', exact: true }).click();
     const dlg = sheet(page, 'Новый долг');
     await dlg.getByRole('combobox', { name: 'Валюта' }).selectOption('USD');
-    const note = dlg.getByTestId('debt-paper-note');
-    await expect(note).toContainText('Нет кошелька в валюте USD');
-    await expect(note).toContainText('на бумаге');
-    await expect(dlg.getByRole('checkbox', { name: 'Записать движение денег' })).toBeDisabled();
+    // кошелька в долларах нет, но есть «Наличные»: деньги можно вести с них — появляются «Спишется» и «Курс»
+    const moveMoney = dlg.getByRole('checkbox', { name: 'Записать движение денег' });
+    await expect(moveMoney).toBeEnabled();
+    await expect(dlg.getByRole('textbox', { name: /^Спишется/ })).toBeVisible();
+    // здесь нужен именно долг «на бумаге»
+    await moveMoney.uncheck();
+    await expect(dlg.getByRole('textbox', { name: /^Спишется/ })).toBeHidden();
     await shot(page, '18-paper-note', testInfo);
     await dlg.getByRole('textbox', { name: 'Кому я дал' }).fill('Джон');
     await tapAmount(page, '20');
@@ -387,9 +390,7 @@ test.describe('18. Долги и кредиты', () => {
     await expect.poll(async () => norm(await page.locator('main').innerText())).toContain('Долг: ');
   });
 
-  test('правка операции по долгу: связь сохраняется, чужая валюта кошелька не принимается понятной ошибкой', async ({ page, errors }, testInfo) => {
-    // шит правки пишет в консоль отказ репозитория (ожидаемый здесь): только этот текст, больше ничего
-    errors.allow(/Не удалось сохранить правку:.*не совпадает с валютой долга/s);
+  test('правка операции по долгу: связь сохраняется, кошелёк другой валюты просит сумму в валюте долга', async ({ page }, testInfo) => {
     await pinClock(page);
     await openApp(page);
     await createWallet(page, { name: 'Доллары', currency: 'USD', opening: '100' });
@@ -403,12 +404,12 @@ test.describe('18. Долги и кредиты', () => {
     const edit = sheet(page, 'Правка операции');
     await expect(edit).toBeVisible();
     await expect(edit.getByTestId('tx-link-notice')).toContainText('Эта операция относится к долгу «Алишер»');
-    // другая валюта кошелька — ошибка репозитория словами, операция не меняется
+    // другая валюта кошелька — форма просит сумму в валюте долга, операция не меняется
     await edit.getByRole('button', { name: /^Кошелёк:/ }).click();
     await edit.getByRole('group', { name: 'Кошелёк' }).getByRole('button', { name: /Доллары/ }).click();
     await edit.getByRole('textbox', { name: /^Курс:/ }).fill('10,9'); // курса из сети в проверочной среде нет
     await edit.getByRole('button', { name: 'Сохранить', exact: true }).click();
-    await expect(edit.getByRole('alert').filter({ hasText: 'не совпадает с валютой долга' })).toBeVisible();
+    await expect(edit.getByRole('alert').filter({ hasText: 'Укажите сумму в валюте долга' })).toBeVisible();
     await shot(page, '18-edit-currency-error', testInfo);
     // назад на «Наличные» и правка суммы: связь с долгом жива, остаток долга пересчитан
     await edit.getByRole('button', { name: /^Кошелёк:/ }).click();

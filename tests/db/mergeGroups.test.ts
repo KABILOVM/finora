@@ -68,7 +68,7 @@ describe('страж: поля договора и группы слияния',
 describe('состав групп (как в договоре задачи)', () => {
   it('transactions', () => {
     expect(MERGE_GROUPS.transactions).toEqual({
-      money: ['kind', 'walletId', 'toWalletId', 'amountMinor', 'toAmountMinor', 'categoryId', 'debtId', 'baseCurrency', 'baseAmountMinor', 'fxRate', 'fxSource', 'foreignCurrency', 'foreignAmountMinor'],
+      money: ['kind', 'walletId', 'toWalletId', 'amountMinor', 'toAmountMinor', 'categoryId', 'debtId', 'baseCurrency', 'baseAmountMinor', 'fxRate', 'fxSource', 'foreignCurrency', 'foreignAmountMinor', 'debtAmountMinor'],
       date: ['occurredOn'],
       note: ['note'],
       origin: ['recurringRuleId'],
@@ -87,6 +87,7 @@ describe('состав групп (как в договоре задачи)', ()
     expect(MERGE_GROUPS.debts).toEqual({
       party: ['direction', 'counterparty'],
       amount: ['principalMinor', 'currency'],
+      loanFx: ['loanFxRate', 'loanFxBase'],
       interest: ['interestMinor', 'interestRateBp', 'termMonths'],
       link: ['mergedIntoId'],
       category: ['category'],
@@ -99,7 +100,7 @@ describe('состав групп (как в договоре задачи)', ()
   });
   it('recurring_rules', () => {
     expect(MERGE_GROUPS.recurring_rules).toEqual({
-      money: ['kind', 'walletId', 'toWalletId', 'amountMinor', 'toAmountMinor', 'categoryId', 'debtId'],
+      money: ['kind', 'walletId', 'toWalletId', 'amountMinor', 'toAmountMinor', 'categoryId', 'debtId', 'debtAmountMinor'],
       schedule: ['frequency', 'intervalN', 'startOn', 'endOn'],
       mode: ['autoPost'],
       note: ['note'],
@@ -162,15 +163,15 @@ describe('состав групп (как в договоре задачи)', ()
 const BASE: Record<SyncTableName, Record<string, unknown>> = {
   transactions: {
     kind: 'expense', walletId: 'w1', toWalletId: null, amountMinor: 100, toAmountMinor: null, categoryId: 'c1', occurredOn: '2026-10-05',
-    note: 'n', baseCurrency: 'TJS', baseAmountMinor: 100, fxRate: 1, fxSource: 'same', debtId: null, recurringRuleId: null, foreignCurrency: null, foreignAmountMinor: null, deletedAt: null,
+    note: 'n', baseCurrency: 'TJS', baseAmountMinor: 100, fxRate: 1, fxSource: 'same', debtId: null, recurringRuleId: null, foreignCurrency: null, foreignAmountMinor: null, debtAmountMinor: null, deletedAt: null,
   },
   budgets: { categoryId: null, amountMinor: 100, currency: 'TJS', period: 'month', archivedAt: null, deletedAt: null },
   debts: {
-    direction: 'lent', counterparty: 'Али', principalMinor: 100, interestMinor: null, interestRateBp: null, termMonths: null, mergedIntoId: null, category: '', currency: 'TJS',
+    direction: 'lent', counterparty: 'Али', principalMinor: 100, interestMinor: null, interestRateBp: null, termMonths: null, mergedIntoId: null, category: '', currency: 'TJS', loanFxRate: null, loanFxBase: null,
     openedOn: '2026-10-01', dueOn: null, note: '', closedAt: null, archivedAt: null, deletedAt: null,
   },
   recurring_rules: {
-    kind: 'expense', walletId: 'w1', toWalletId: null, amountMinor: 100, toAmountMinor: null, categoryId: null, debtId: null, note: '',
+    kind: 'expense', walletId: 'w1', toWalletId: null, amountMinor: 100, toAmountMinor: null, categoryId: null, debtId: null, debtAmountMinor: null, note: '',
     frequency: 'monthly', intervalN: 1, startOn: '2026-10-01', endOn: null, autoPost: 0, archivedAt: null, deletedAt: null,
   },
   wallets: { name: 'N', currency: 'TJS', kind: 'cash', openingBalanceMinor: 0, color: '#000000', icon: 'x', sortOrder: 0, archivedAt: null, goalMinor: null, goalOn: null, deletedAt: null },

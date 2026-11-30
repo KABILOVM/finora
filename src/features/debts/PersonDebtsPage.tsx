@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { MoneyText } from '@/components/MoneyText';
 import { PageHeader } from '@/components/PageHeader';
 import { DEBT_OVERFLOW_MESSAGE } from '@/db';
+import { currencyInfo } from '@/domain/currency';
 import { formatMinor } from '@/domain/money';
 import type { CurrencyCode, DebtDirection } from '@/domain/types';
 import { pluralRu } from '@/lib/plural';
@@ -14,14 +15,20 @@ import { mergeCandidates } from './debtMatch';
 import type { DebtItem } from './debtSummary';
 import { DIRECTION_LABEL } from './debtText';
 import { DebtList, Fold } from './DebtLists';
+import { CrossNettingSheet } from './CrossNettingSheet';
 import { MergeDebtsSheet } from './MergeDebtsSheet';
 import { NettingSheet } from './NettingSheet';
-import { nettableCurrencies, planNetting } from './netting';
+import { crossNettablePairs, nettableCurrencies, planNetting } from './netting';
 import { canNet, groupByPerson, personKey, reminderText, type PersonTotals } from './people';
 import { ReminderSheet } from './ReminderSheet';
 import { useDebtsData } from './useDebtsData';
 
-type Dialog = { kind: 'remind' } | { kind: 'merge'; target: DebtItem } | { kind: 'net'; currency: CurrencyCode } | null;
+type Dialog =
+  | { kind: 'remind' }
+  | { kind: 'merge'; target: DebtItem }
+  | { kind: 'net'; currency: CurrencyCode }
+  | { kind: 'cross-net'; lentId: string; borrowedId: string }
+  | null;
 
 const BACK = { to: '/debts?dir=people', label: 'Долги' } as const;
 
@@ -108,6 +115,12 @@ export default function PersonDebtsPage() {
     const plan = planNetting(person.open, t.currency);
     return plan ? [{ currency: t.currency, totalMinor: plan.totalMinor }] : [];
   });
+  // Долги в разных валютах: «мне должны» в одной, «я должен» в другой — зачёт по курсу
+  const crossNets = crossNettablePairs(person.open).flatMap((p) => {
+    const lentItem = person.open.find((it) => it.debt.id === p.lentDebtId);
+    const borrowedItem = person.open.find((it) => it.debt.id === p.borrowedDebtId);
+    return lentItem && borrowedItem ? [{ ...p, lentItem, borrowedItem }] : [];
+  });
   const lentOpen = person.open.filter((it) => it.debt.direction === 'lent');
   const borrowedOpen = person.open.filter((it) => it.debt.direction === 'borrowed');
   // Дубли: несколько открытых долгов одного направления и валюты — их можно объединить в один
@@ -138,11 +151,16 @@ export default function PersonDebtsPage() {
         </Card>
       ) : null}
 
-      {(remind !== null || dupGroups.length > 0 || nets.length > 0) && (
+      {(remind !== null || dupGroups.length > 0 || nets.length > 0 || crossNets.length > 0) && (
         <div className="mb-4 flex flex-col gap-2">
           {nets.map((n) => (
             <Button key={n.currency} variant="secondary" onClick={() => setDialog({ kind: 'net', currency: n.currency })}>
               Взаимозачёт: {formatMinor(n.totalMinor, n.currency)}
+            </Button>
+          ))}
+          {crossNets.map((n) => (
+            <Button key={`${n.lentDebtId}|${n.borrowedDebtId}`} variant="secondary" onClick={() => setDialog({ kind: 'cross-net', lentId: n.lentDebtId, borrowedId: n.borrowedDebtId })}>
+              Зачесть {currencyInfo(n.lentCurrency).symbol} ↔ {currencyInfo(n.borrowedCurrency).symbol}
             </Button>
           ))}
           {remind !== null && (
@@ -181,6 +199,11 @@ export default function PersonDebtsPage() {
       {dialog?.kind === 'net' && data.base !== null && (
         <NettingSheet items={person.open} currency={dialog.currency} base={data.base} onClose={() => setDialog(null)} />
       )}
+      {dialog?.kind === 'cross-net' && data.base !== null && (() => {
+        const l = person.open.find((it) => it.debt.id === dialog.lentId);
+        const b = person.open.find((it) => it.debt.id === dialog.borrowedId);
+        return l && b ? <CrossNettingSheet lent={l} borrowed={b} base={data.base} onClose={() => setDialog(null)} /> : null;
+      })()}
       {dialog?.kind === 'merge' && <MergeDebtsSheet target={dialog.target} items={data.items} onClose={() => setDialog(null)} />}
     </>
   );

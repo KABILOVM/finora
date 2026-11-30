@@ -3,7 +3,7 @@ import { computeDebtState, type DebtInfo, type DebtTx } from '@/domain/debts';
 import type { CurrencyCode, Minor, Transaction, UUID, Wallet } from '@/domain/types';
 
 /** Поля операции, которые влияют на расчёт долга. */
-export type DebtTxEdit = Pick<Transaction, 'kind' | 'walletId' | 'amountMinor' | 'occurredOn'>;
+export type DebtTxEdit = Pick<Transaction, 'kind' | 'walletId' | 'amountMinor' | 'occurredOn'> & Partial<Pick<Transaction, 'debtAmountMinor'>>;
 
 /**
  * Насколько платежи по долгу превысят его сумму ПОСЛЕ правки, если правка увеличивает переплату; иначе 0.

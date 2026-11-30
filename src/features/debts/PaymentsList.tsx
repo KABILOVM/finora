@@ -24,6 +24,11 @@ function Row({ label, onOpen, className, children }: { label: string; onOpen?: (
   );
 }
 
+/** Платёж или выдача с кошелька другой валюты: сколько на самом деле ушло с кошелька («1 150 с.»). Одна валюта — пусто. */
+function walletAmountNote(p: Pick<DebtPayment, 'walletAmountMinor' | 'walletCurrency'>, debtCurrency: CurrencyCode): string {
+  return p.walletCurrency === debtCurrency ? '' : formatMinor(p.walletAmountMinor, p.walletCurrency);
+}
+
 export interface PaymentsListProps {
   /** Платежи по порядку: старые первыми (как отдаёт computeDebtState); на экране новые сверху. */
   payments: readonly DebtPayment[];
@@ -36,10 +41,12 @@ export interface PaymentsListProps {
   onDelete: (payment: DebtPayment) => void;
   /** Открыть операцию платежа (правка даты, суммы, заметки). */
   onOpen?: (txId: UUID) => void;
+  /** Курсовая разница платежа в базовой валюте (справка); null — не показывать. */
+  fxDiffOf?: (payment: DebtPayment) => { baseCurrency: CurrencyCode; diffMinor: number } | null;
 }
 
 /** Платежи по долгу: дата, кошелёк, заметка, сумма; строка открывает операцию, кнопка «Удалить» — мягкое удаление с подтверждением и «Отменить». */
-export function PaymentsList({ payments, currency, txs, wallets, today, readOnly = false, onDelete, onOpen }: PaymentsListProps) {
+export function PaymentsList({ payments, currency, txs, wallets, today, readOnly = false, onDelete, onOpen, fxDiffOf }: PaymentsListProps) {
   const rows = [...payments].reverse();
   return (
     <section aria-labelledby="debt-payments-title">
@@ -57,14 +64,20 @@ export function PaymentsList({ payments, currency, txs, wallets, today, readOnly
               const tx = txs.get(p.txId);
               const wallet = tx ? wallets.get(tx.walletId) : undefined;
               const note = tx?.note.trim() ?? '';
-              const sub = [wallet?.name ?? MISSING_WALLET, note].filter((x) => x !== '').join(' · ');
+              const sub = [wallet?.name ?? MISSING_WALLET, walletAmountNote(p, currency), note].filter((x) => x !== '').join(' · ');
               const label = `${ruDateShort(p.occurredOn)} на ${formatMinor(p.amountMinor, currency)}`;
+              const diff = fxDiffOf?.(p) ?? null;
               return (
                 <li key={p.txId} className="flex items-center pr-2">
                   <Row label="Открыть платёж" onOpen={onOpen ? () => onOpen(p.txId) : undefined} className="pl-4">
                     <div className="min-w-0 flex-1 py-2">
                       <p className="font-medium">{formatDayLabel(p.occurredOn, today)}</p>
                       <p className="truncate text-sm text-muted">{sub}</p>
+                      {diff !== null && diff.diffMinor !== 0 && (
+                        <p className="truncate text-xs text-muted" data-testid="payment-fx-diff">
+                          курсовая разница <MoneyText minor={diff.diffMinor} currency={diff.baseCurrency} sign="always" />
+                        </p>
+                      )}
                     </div>
                     <MoneyText minor={p.amountMinor} currency={currency} tone="none" className="shrink-0 font-semibold" />
                   </Row>
@@ -108,7 +121,7 @@ export function EntriesList({ entries, currency, txs, wallets, today, onOpen }: 
             const tx = txs.get(e.txId);
             const wallet = tx ? wallets.get(tx.walletId) : undefined;
             const note = tx?.note.trim() ?? '';
-            const sub = [wallet?.name ?? MISSING_WALLET, note].filter((x) => x !== '').join(' · ');
+            const sub = [wallet?.name ?? MISSING_WALLET, walletAmountNote(e, currency), note].filter((x) => x !== '').join(' · ');
             return (
               <li key={e.txId} className="flex items-center pr-4">
                 <Row label="Открыть операцию" onOpen={onOpen ? () => onOpen(e.txId) : undefined} className="pl-4">
@@ -148,7 +161,8 @@ export function IssuesNotice({ issues, txs, wallets, onOpen }: IssuesNoticeProps
         Часть операций не вошла в остаток
       </h2>
       <p className="mt-1 text-sm text-text">
-        Остаток посчитан без них, чтобы не складывать деньги разных валют. Откройте операцию и исправьте кошелёк.
+        Остаток посчитан без них, чтобы не складывать деньги разных валют. Откройте операцию и укажите сумму в валюте долга (или
+        исправьте кошелёк).
       </p>
       <ul className="mt-2 flex flex-col gap-2">
         {issues.map((i) => {

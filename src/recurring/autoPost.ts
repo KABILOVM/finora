@@ -121,6 +121,7 @@ export async function runAutoPost(opts: RunAutoPostOptions): Promise<AutoPostRes
   }
 
   const wallets = new Map((await store.db.wallets.toArray()).map((w) => [w.id, w]));
+  const debts = new Map((await store.db.debts.toArray()).map((d) => [d.id, d]));
   const stopped = new Set<string>(); // правила, у которых остальные даты пропускаем: ошибка или нет курса
   const missing = new Map<string, MissingRate>();
   const done = (ruleId: string) => left.set(ruleId, (left.get(ruleId) ?? 1) - 1);
@@ -164,6 +165,19 @@ export async function runAutoPost(opts: RunAutoPostOptions): Promise<AutoPostRes
       }
       fx = pick.fx;
     }
+    // План в валюте долга с кошельком другой валюты: списание = сумма в валюте долга по курсу на дату платежа. Курс нужен надёжный
+    // (свежий или «Свой курс»): иначе платёж ждёт, деньги по неясному курсу не списываем.
+    let debtRate: number | undefined;
+    const planDebt = rule.debtId === null ? undefined : debts.get(rule.debtId);
+    if (wallet && planDebt && rule.debtAmountMinor != null && planDebt.currency !== wallet.currency) {
+      const pick = pickAutoRate(getRate(planDebt.currency, wallet.currency));
+      if (!pick.ok) {
+        noRate(rule.id, planDebt.currency, wallet.currency, pick.reason);
+        done(rule.id);
+        continue;
+      }
+      debtRate = pick.fx.rate;
+    }
 
     try {
       // Другая вкладка или устройство могло провести эту дату, пока шёл проход: не считаем чужую работу своей.
@@ -172,7 +186,11 @@ export async function runAutoPost(opts: RunAutoPostOptions): Promise<AutoPostRes
         continue;
       }
       attempts++;
-      const row = await store.transactions.createFromRule(rule.id, item.date, { fitToDebt: true, ...(fx ? { fx } : {}) });
+      const row = await store.transactions.createFromRule(rule.id, item.date, {
+        fitToDebt: true,
+        ...(fx ? { fx } : {}),
+        ...(debtRate !== undefined ? { debtRate } : {}),
+      });
       if (row.deletedAt === null) result.posted++; // удалённая = пропущена на другом устройстве; не считаем проведённой
     } catch (e) {
       if (!isCurrent()) {

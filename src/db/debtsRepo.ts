@@ -21,6 +21,9 @@ export interface DebtInput {
   /** Категория долга — короткий текст («Друзья», «Кредит»), по нему фильтруется список; не задано или '' — без категории. */
   category?: string;
   currency: CurrencyCode;
+  /** Курс займа — единиц loanFxBase за 1 единицу валюты долга, для справочной курсовой разницы; оба поля вместе или null. */
+  loanFxRate?: number | null;
+  loanFxBase?: CurrencyCode | null;
   openedOn: IsoDate;
   dueOn?: IsoDate | null;
   note?: string;
@@ -47,6 +50,8 @@ export interface DebtDeletion {
   notedTxIds: UUID[];
   /** Составляющие объединения, которые вышли из состава удалённого главного долга и стали отдельными (отмена возвращает их). */
   unmergedIds?: UUID[];
+  /** «Только долг»: сумма в валюте долга у отвязанных операций (при отвязке очищается; отмена возвращает). */
+  debtAmounts?: Record<UUID, Minor>;
 }
 
 /** Заметка отвязанной операции без своей заметки: по ней видно, откуда в итогах взялись бывшие операции долга. */
@@ -128,6 +133,8 @@ const INPUT_KEYS = [
   'termMonths',
   'category',
   'currency',
+  'loanFxRate',
+  'loanFxBase',
   'openedOn',
   'dueOn',
   'note',
@@ -142,6 +149,8 @@ const DATA_KEYS: readonly (keyof DebtData)[] = [
   'mergedIntoId',
   'category',
   'currency',
+  'loanFxRate',
+  'loanFxBase',
   'openedOn',
   'dueOn',
   'note',
@@ -160,6 +169,8 @@ const dataOf = (d: Debt): DebtData => ({
   // строки, записанные до появления категории, хранят undefined: без ?? '' пустая правка пометила бы долг изменённым
   category: d.category ?? '',
   currency: d.currency,
+  loanFxRate: d.loanFxRate ?? null,
+  loanFxBase: d.loanFxBase ?? null,
   openedOn: d.openedOn,
   dueOn: d.dueOn,
   note: d.note,
@@ -296,6 +307,11 @@ export function createDebtsRepo(ctx: RepoContext): DebtsRepo {
       const clean = cleanPatch(patch, INPUT_KEYS, 'Долг');
       return save(id, (cur) => {
         const next: Record<string, unknown> = { ...dataOf(cur), ...clean };
+        // Валюту долга сменили (возможно, пока операций нет), а курс не трогали: он был в прежней валюте и больше не годится
+        if (clean.currency !== undefined && clean.currency !== cur.currency && clean.loanFxRate === undefined && clean.loanFxBase === undefined) {
+          next['loanFxRate'] = null;
+          next['loanFxBase'] = null;
+        }
         // Проценты сняли, а ставку и срок не тронули: они без процентов не бывают — уходят вместе с ними
         if (clean.interestMinor === null) {
           if (clean.interestRateBp === undefined) next['interestRateBp'] = null;
@@ -420,14 +436,18 @@ export function createDebtsRepo(ctx: RepoContext): DebtsRepo {
         const txs = (await db.transactions.where('debtId').equals(id).toArray()).filter((t) => t.deletedAt === null);
         const autoNote = deletedDebtNote(cur.counterparty);
         const notedTxIds: UUID[] = [];
+        const debtAmounts: Record<UUID, Minor> = {};
         for (const t of txs) {
           const { stamp, fields } = touch(ctx);
           let next: LocalRow<Transaction>;
+          // без долга суммы в валюте долга не бывает: при отвязке она очищается (в отмене удаления возвращается)
+          const unlink = { debtId: null, debtAmountMinor: null };
+          if (t.debtAmountMinor != null && mode === 'keep-operations') debtAmounts[t.id] = t.debtAmountMinor;
           if (mode === 'with-operations') next = { ...t, deletedAt: stamp, ...fields };
           else if (t.note.trim() === '') {
-            next = { ...t, debtId: null, note: autoNote, ...fields };
+            next = { ...t, ...unlink, note: autoNote, ...fields };
             notedTxIds.push(t.id);
-          } else next = { ...t, debtId: null, ...fields };
+          } else next = { ...t, ...unlink, ...fields };
           await db.transactions.put(withDirtyGroups<LocalRow<Transaction>>('transactions', t, next));
         }
         const rules = (await db.recurring_rules.toArray()).filter((r) => r.debtId === id && r.deletedAt === null && r.archivedAt === null);
@@ -443,13 +463,21 @@ export function createDebtsRepo(ctx: RepoContext): DebtsRepo {
         }
         const { stamp, fields } = touch(ctx);
         await db.debts.put(withDirtyGroups<LocalRow<Debt>>('debts', cur, { ...cur, deletedAt: stamp, ...fields }));
-        return { debtId: id, mode, txIds: txs.map((t) => t.id), ruleIds: rules.map((r) => r.id), notedTxIds, ...(unmergedIds.length > 0 ? { unmergedIds } : {}) };
+        return {
+          debtId: id,
+          mode,
+          txIds: txs.map((t) => t.id),
+          ruleIds: rules.map((r) => r.id),
+          notedTxIds,
+          ...(unmergedIds.length > 0 ? { unmergedIds } : {}),
+          ...(Object.keys(debtAmounts).length > 0 ? { debtAmounts } : {}),
+        };
       });
     },
 
     async undoDelete(deletion) {
       const { debtId, mode } = deletion;
-      return writeTx(ctx, [db.debts, db.transactions, db.recurring_rules], async () => {
+      return writeTx(ctx, [db.debts, db.transactions, db.recurring_rules, db.wallets], async () => {
         const cur = await db.debts.get(debtId);
         if (!cur) throw new ValidationError('Долг не найден');
         if (cur.deletedAt === null) return cur; // уже возвращён
@@ -465,7 +493,11 @@ export function createDebtsRepo(ctx: RepoContext): DebtsRepo {
             if (t.deletedAt !== null || t.debtId !== null) continue; // с тех пор удалена или привязана к другому долгу
             // дописанную заметку убираем, только если её не меняли
             const note = noted.has(t.id) && t.note === autoNote ? '' : t.note;
-            await db.transactions.put(withDirtyGroups<LocalRow<Transaction>>('transactions', t, { ...t, debtId, note, ...touch(ctx).fields }));
+            // сумма в валюте долга возвращается, только если кошелёк операции с тех пор не сменили на кошелёк в валюте долга
+            const wallet = await db.wallets.get(t.walletId);
+            const stored = deletion.debtAmounts?.[t.id] ?? null;
+            const debtAmountMinor = stored !== null && wallet !== undefined && wallet.currency !== cur.currency ? stored : null;
+            await db.transactions.put(withDirtyGroups<LocalRow<Transaction>>('transactions', t, { ...t, debtId, debtAmountMinor, note, ...touch(ctx).fields }));
           }
         }
         for (const ruleId of deletion.ruleIds) {

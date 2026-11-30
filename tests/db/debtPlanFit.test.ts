@@ -413,3 +413,52 @@ describe('у долга может быть несколько планов: о�
     expect(b.debtId).toBe(debt.id);
   });
 });
+
+describe('createFromRule: план в валюте долга с кошелька другой валюты', () => {
+  /** «Я должен» банку $300; план — $100 в месяц с «Наличных» (TJS); сумма плана в сомони — оценка при создании (1 $ = 10,9 с.). */
+  async function crossSetup(principalMinor = 30_000) {
+    const store = await makeStore();
+    const b = await basics(store);
+    const debt = await store.debts.create({ direction: 'borrowed', counterparty: 'Банк', principalMinor, currency: 'USD', openedOn: '2026-10-01' });
+    const rule = await store.recurring.create({
+      kind: 'expense', walletId: b.cash.id, amountMinor: 109_000, debtAmountMinor: 10_000, frequency: 'monthly', startOn: '2026-11-01', debtId: debt.id,
+    });
+    return { store, ...b, debt, rule };
+  }
+
+  it('сумма в валюте долга — из плана, списание — по курсу на дату платежа', async () => {
+    const { store, rule, debt, cash } = await crossSetup();
+    const first = await store.transactions.createFromRule(rule, '2026-11-01', { fitToDebt: true, debtRate: 10.9 });
+    expect(first).toMatchObject({ kind: 'expense', walletId: cash.id, amountMinor: 109_000, debtAmountMinor: 10_000, debtId: debt.id });
+    const second = await store.transactions.createFromRule(rule, '2026-12-01', { fitToDebt: true, debtRate: 11.5 });
+    expect(second).toMatchObject({ amountMinor: 115_000, debtAmountMinor: 10_000 });
+    expect((await stateOf(store, debt)).remainingMinor).toBe(10_000);
+  });
+
+  it('последний платёж режется по остатку в валюте долга, списание — по курсу этой даты', async () => {
+    const { store, rule, debt } = await crossSetup(15_000);
+    await store.transactions.createFromRule(rule, '2026-11-01', { fitToDebt: true, debtRate: 10.9 });
+    const last = await store.transactions.createFromRule(rule, '2026-12-01', { fitToDebt: true, debtRate: 11 });
+    expect(last).toMatchObject({ debtAmountMinor: 5_000, amountMinor: 55_000 });
+    expect((await stateOf(store, debt)).remainingMinor).toBe(0);
+  });
+
+  it('без курса понятная ошибка, операция не записана', async () => {
+    const { store, rule } = await crossSetup();
+    await expect(store.transactions.createFromRule(rule, '2026-11-01', { fitToDebt: true })).rejects.toThrow(ValidationError);
+    await expect(store.transactions.createFromRule(rule, '2026-11-01', { fitToDebt: true })).rejects.toThrow(/нужен курс/i);
+    expect(await store.db.transactions.where('recurringRuleId').equals(rule.id).count()).toBe(0);
+  });
+
+  it('погашенный долг: платёж не пишется, как у обычного плана', async () => {
+    const { store, rule } = await crossSetup(10_000);
+    await store.transactions.createFromRule(rule, '2026-11-01', { fitToDebt: true, debtRate: 10.9 });
+    await expect(store.transactions.createFromRule(rule, '2026-12-01', { fitToDebt: true, debtRate: 10.9 })).rejects.toBeInstanceOf(DebtPlanStoppedError);
+  });
+
+  it('сумма, названная вручную (окно «Провести»): своя пара «списание + сумма в валюте долга»', async () => {
+    const { store, rule } = await crossSetup();
+    const t = await store.transactions.createFromRule(rule, '2026-11-01', { amountMinor: 120_000, debtAmountMinor: 10_000 });
+    expect(t).toMatchObject({ amountMinor: 120_000, debtAmountMinor: 10_000 });
+  });
+});

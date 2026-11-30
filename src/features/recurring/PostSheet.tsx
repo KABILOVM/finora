@@ -9,7 +9,9 @@ import { useDebtView, useStore, ValidationError, type FromRuleOptions } from '@/
 import { paymentKind } from '@/domain/debts';
 import { formatMinor } from '@/domain/money';
 import type { IsoDate, LocalRow, Minor, RecurringRule } from '@/domain/types';
+import { CrossFxFields } from '@/features/debts/CrossFxFields';
 import { DayField } from '@/features/debts/DebtDates';
+import { useCrossFx } from '@/features/debts/useCrossFx';
 import { FieldGroup } from '@/features/transactions/FieldGroup';
 import { FxNotice } from '@/features/transactions/FxNotice';
 import { GENERIC_SAVE_ERROR, NOTE_MAX, ruDate } from '@/features/transactions/txForm';
@@ -69,6 +71,14 @@ export function PostSheet({ rule, date, today, lookups, onClose }: PostSheetProp
     setForm((f) => (f.amountMinor === fittedAmount ? f : { ...f, amountMinor: fittedAmount }));
   }, [debtLeft, fittedAmount, amountTouched]);
   // Просроченный платёж оплатили сегодня, а не в день по расписанию: дата оплаты по умолчанию — сегодня
+  // План в валюте долга с кошельком другой валюты: сумма в валюте долга + списание по курсу + курс (как в окне платежа по долгу)
+  const debtCurrency = debtView?.ok ? debtView.debt.currency : undefined;
+  const crossRule = rule.debtAmountMinor != null && wallet !== undefined && debtCurrency !== undefined && wallet.currency !== debtCurrency;
+  const planDebt = rule.debtAmountMinor ?? null;
+  const fittedDebt = planDebt !== null && debtLeft !== null && debtLeft > 0 && debtLeft < planDebt ? debtLeft : planDebt;
+  // undefined — сумму долга не трогали: идёт за планом и остатком долга
+  const [debtAmount, setDebtAmount] = useState<Minor | null | undefined>(undefined);
+  const crossFx = useCrossFx(debtCurrency ?? base, crossRule ? wallet : undefined, debtAmount === undefined ? fittedDebt : debtAmount, { controlled: true });
   const overdue = date < today;
   const [paidOn, setPaidOn] = useState<IsoDate>(overdue ? today : date);
   const [errors, setErrors] = useState<PostErrors>({});
@@ -122,7 +132,12 @@ export function PostSheet({ rule, date, today, lookups, onClose }: PostSheetProp
 
   const submit = async () => {
     if (busyRef.current) return;
-    const prepared = preparePost({ rule, form, wallet, toWallet, base, received, fx });
+    const crossResolved = crossRule ? crossFx.resolve() : null;
+    if (crossResolved !== null && !crossResolved.ok) {
+      setErrors({ amount: crossResolved.error });
+      return;
+    }
+    const prepared = preparePost({ rule, form: crossResolved?.ok ? { ...form, amountMinor: crossResolved.walletMinor } : form, wallet, toWallet, base, received, fx });
     if (!prepared.ok) {
       setErrors(prepared.errors);
       return;
@@ -153,7 +168,10 @@ export function PostSheet({ rule, date, today, lookups, onClose }: PostSheetProp
       // Сумму не трогали — репозиторий сам сверит её с остатком долга на момент записи (fitToDebt). Введённая руками
       // записывается как есть (без fitToDebt), даже если совпала с суммой плана.
       let opts: FromRuleOptions = overdue && paidOn !== date ? { ...prepared.opts, occurredOn: paidOn } : prepared.opts;
-      if (!amountTouched) {
+      if (crossResolved?.ok) {
+        // списание и сумма в валюте долга названы окном: репозиторий пишет их как есть
+        opts = { ...opts, amountMinor: crossResolved.walletMinor, debtAmountMinor: crossResolved.debtMinor };
+      } else if (!amountTouched) {
         const { amountMinor: _auto, ...rest } = opts;
         opts = { ...rest, fitToDebt: true };
       }
@@ -163,6 +181,7 @@ export function PostSheet({ rule, date, today, lookups, onClose }: PostSheetProp
         setErrors({ form: 'Этот платёж уже пропущен или удалён, поэтому в операции он не попал. Верните его в разделе «Пропущенные».' });
         return;
       }
+      if (crossResolved?.ok) crossResolved.remember();
       if (prepared.typedRate) {
         try {
           rateService.rememberEnteredRate(prepared.typedRate.from, prepared.typedRate.to, prepared.typedRate.rate);
@@ -170,9 +189,12 @@ export function PostSheet({ rule, date, today, lookups, onClose }: PostSheetProp
           console.error('Введённый курс не запомнен (платёж проведён):', err);
         }
       }
+      const onRemainder = crossRule
+        ? tx.debtAmountMinor != null && planDebt !== null && tx.debtAmountMinor < planDebt && debtAmount === undefined
+        : rule.debtId !== null && !amountTouched && tx.amountMinor < rule.amountMinor;
       toast.success(
-        rule.debtId !== null && !amountTouched && tx.amountMinor < rule.amountMinor
-          ? `Проведено ${formatMinor(tx.amountMinor, view.currency)} — остаток долга: ${view.title}`
+        onRemainder
+          ? `Проведено ${crossRule && debtCurrency !== undefined && tx.debtAmountMinor != null ? formatMinor(tx.debtAmountMinor, debtCurrency) : formatMinor(tx.amountMinor, view.currency)} — остаток долга: ${view.title}`
           : `Платёж проведён: ${view.title}`,
       );
       onClose();
@@ -241,22 +263,38 @@ export function PostSheet({ rule, date, today, lookups, onClose }: PostSheetProp
           </p>
         )}
 
-        <FieldGroup label={isTransfer ? 'Сумма списания' : 'Сумма'}>
-          <AmountInput
-            currency={amountCurrency}
-            value={form.amountMinor}
-            onChange={setAmount}
-            label={isTransfer ? 'Сумма списания' : 'Сумма'}
-            tone={rule.kind === 'expense' ? 'expense' : rule.kind === 'income' ? 'income' : 'neutral'}
-            showKeypad={false}
-            error={errors.amount}
-          />
-          {debtLeft !== null && (
-            <p className="text-sm text-muted">
-              Остаток долга: <MoneyText minor={debtLeft} currency={debtView?.ok ? debtView.debt.currency : base} />
-            </p>
-          )}
-        </FieldGroup>
+        {crossRule && wallet && debtCurrency !== undefined ? (
+          <div className="flex flex-col gap-2">
+            <CrossFxFields
+              debtCurrency={debtCurrency}
+              walletCurrency={wallet.currency}
+              fx={{ ...crossFx, edit: (e) => (e.field === 'debt' ? setDebtAmount(e.minor) : crossFx.edit(e)) }}
+              error={errors.amount}
+            />
+            {debtLeft !== null && (
+              <p className="text-sm text-muted">
+                Остаток долга: <MoneyText minor={debtLeft} currency={debtCurrency} />
+              </p>
+            )}
+          </div>
+        ) : (
+          <FieldGroup label={isTransfer ? 'Сумма списания' : 'Сумма'}>
+            <AmountInput
+              currency={amountCurrency}
+              value={form.amountMinor}
+              onChange={setAmount}
+              label={isTransfer ? 'Сумма списания' : 'Сумма'}
+              tone={rule.kind === 'expense' ? 'expense' : rule.kind === 'income' ? 'income' : 'neutral'}
+              showKeypad={false}
+              error={errors.amount}
+            />
+            {debtLeft !== null && (
+              <p className="text-sm text-muted">
+                Остаток долга: <MoneyText minor={debtLeft} currency={debtView?.ok ? debtView.debt.currency : base} />
+              </p>
+            )}
+          </FieldGroup>
+        )}
 
         {needReason && (
           <TextInput
@@ -281,7 +319,7 @@ export function PostSheet({ rule, date, today, lookups, onClose }: PostSheetProp
           />
         )}
 
-        <FxNotice fx={fx} amountMinor={form.amountMinor} rateText={form.rateText} onRateText={(rateText) => set({ rateText })} error={errors.rate} />
+        <FxNotice fx={fx} amountMinor={crossRule ? crossFx.state.walletMinor : form.amountMinor} rateText={form.rateText} onRateText={(rateText) => set({ rateText })} error={errors.rate} />
 
         <TextInput
           label="Заметка"

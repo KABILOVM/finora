@@ -263,6 +263,24 @@ describe('долги: срок и остаток', () => {
     expect(debtRemainingMinor(debt({ currency: 'USD' }), [tx({ walletId: 'w-usd', amountMinor: 100_000 })], wallets)).toBe(0n);
   });
 
+  it('платёж с кошелька другой валюты входит в остаток по сумме в валюте долга (debt_amount_minor)', () => {
+    const usd = debt({ currency: 'USD', principalMinor: 10_000 });
+    expect(debtRemainingMinor(usd, [tx({ walletId: 'w-tjs', amountMinor: 115_000, debtAmountMinor: 4_000 })], wallets)).toBe(6_000n);
+    expect(debtRemainingMinor(usd, [tx({ walletId: 'w-tjs', amountMinor: 115_000, debtAmountMinor: 10_000 })], wallets)).toBe(0n);
+    expect(debtRemainingMinor(usd, [tx({ walletId: 'w-usd', amountMinor: 3_000 }), tx({ walletId: 'w-tjs', amountMinor: 11_500, debtAmountMinor: 1_000 })], wallets)).toBe(6_000n);
+  });
+
+  it('платёж с кошелька другой валюты без суммы в валюте долга (или с мусором вместо неё) по-прежнему не входит', () => {
+    const usd = debt({ currency: 'USD', principalMinor: 10_000 });
+    for (const debtAmountMinor of [undefined, null, 0, -1, 1.5, Number.NaN]) {
+      expect(debtRemainingMinor(usd, [tx({ walletId: 'w-tjs', amountMinor: 115_000, debtAmountMinor })], wallets), String(debtAmountMinor)).toBe(10_000n);
+    }
+  });
+
+  it('сумма в валюте долга у платежа с кошелька в валюте долга игнорируется', () => {
+    expect(debtRemainingMinor(debt(), [tx({ walletId: 'w-tjs', amountMinor: 30_000, debtAmountMinor: 99 })], wallets)).toBe(70_000n);
+  });
+
   it('чужие операции, переводы, нулевые и дробные суммы игнорируются', () => {
     expect(debtRemainingMinor(debt(), [tx({ debtId: 'd2' }), tx({ kind: 'transfer' }), tx({ amountMinor: 0 }), tx({ amountMinor: -5 }), tx({ amountMinor: 1.5 })], wallets)).toBe(100_000n);
   });

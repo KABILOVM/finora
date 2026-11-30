@@ -32,6 +32,9 @@ interface Ids {
   /** Операция по регулярному платежу. */
   ruleTx: string;
   plain: string;
+  /** Долг «Бахтиёр» в долларах (я должен 100 $) и платёж по нему с «Наличных»: списано 545 с., погашено 50 $. */
+  usdDebt: string;
+  crossPay: string;
 }
 
 /** Долг «Алишер» (я дал 500 с.) с выдачей и платежом 200 с.; регулярный расход с операцией; обычная операция. Кошельки: Наличные, Карта (TJS), Доллары (USD). */
@@ -47,10 +50,13 @@ async function seed(s: Store, ids: Ids): Promise<void> {
   ids.rule = rule.id;
   ids.ruleTx = (await s.transactions.createFromRule(rule.id, todayLocal())).id;
   ids.plain = (await s.transactions.create({ kind: 'expense', walletId: ids.cash, amountMinor: 1_000, occurredOn: todayLocal() })).id;
+  const usdDebt = await s.debts.create({ direction: 'borrowed', counterparty: 'Бахтиёр', principalMinor: 10_000, currency: 'USD', openedOn: addDays(todayLocal(), -10) });
+  ids.usdDebt = usdDebt.id;
+  ids.crossPay = (await s.transactions.create({ kind: 'expense', walletId: ids.cash, amountMinor: 54_500, debtAmountMinor: 5_000, occurredOn: addDays(todayLocal(), -1), debtId: usdDebt.id })).id;
 }
 
 async function openEdit(pick: (ids: Ids) => string) {
-  const ids = { cash: '', card: '', usd: '', debt: '', issue: '', payment: '', rule: '', ruleTx: '', plain: '' } as Ids;
+  const ids = { cash: '', card: '', usd: '', debt: '', issue: '', payment: '', rule: '', ruleTx: '', plain: '', usdDebt: '', crossPay: '' } as Ids;
   const td = opsDeps([table()], { setup: (s) => seed(s, ids) });
   const onClose = vi.fn();
   function Edit() {
@@ -100,16 +106,57 @@ describe('правка операции по долгу', () => {
     expect(await row(td, ids.issue)).toMatchObject({ note: 'наличными', debtId: ids.debt });
   });
 
-  it('кошелёк в другой валюте: понятная ошибка от репозитория, операция не меняется', async () => {
+  it('кошелёк в другой валюте: форма просит сумму в валюте долга; без неё операция не меняется, с ней — переносится', async () => {
     const { td, ids, onClose } = await openEdit((i) => i.payment);
     const before = await row(td, ids.payment);
     await pickWallet('Доллары · USD');
     // курс для доллара есть в таблице, поэтому дело именно в долге
     await save();
     const alert = await waitFor(() => screen.getByRole('alert'));
-    expect(norm(alert.textContent)).toContain('Валюта кошелька «Доллары» (USD) не совпадает с валютой долга «Алишер» (TJS)');
+    expect(norm(alert.textContent)).toContain('Укажите сумму в валюте долга');
     expect(onClose).not.toHaveBeenCalled();
     expect(await row(td, ids.payment)).toEqual(before);
+    await user.type(screen.getByRole('textbox', { name: /^Гасит долга, с\./ }), '200');
+    await save();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(await row(td, ids.payment)).toMatchObject({ walletId: ids.usd, debtAmountMinor: 20_000, debtId: ids.debt });
+  });
+
+  it('платёж в долларовый долг с сомони-кошелька: видна сумма в валюте долга; правка списания долг не трогает', async () => {
+    const { td, ids, onClose } = await openEdit((i) => i.crossPay);
+    const field = () => screen.getByRole('textbox', { name: /^Гасит долга, \$/ }) as HTMLInputElement;
+    await waitFor(() => expect(field().value).toBe('50'));
+    await user.clear(amountField());
+    await tapAmount('600');
+    await save();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(await row(td, ids.crossPay)).toMatchObject({ amountMinor: 60_000, debtAmountMinor: 5_000, debtId: ids.usdDebt });
+    expect((await stateOf(td, ids.usdDebt)).remainingMinor).toBe(5_000);
+  });
+
+  it('перенос такого платежа на кошелёк в валюте долга убирает сумму в валюте долга', async () => {
+    const { td, ids, onClose } = await openEdit((i) => i.crossPay);
+    await pickWallet('Доллары · USD');
+    expect(screen.queryByRole('textbox', { name: /^Гасит долга/ })).toBeNull();
+    await user.clear(amountField());
+    await tapAmount('50'); // 50 $ с долларового кошелька: сумма в валюте долга больше не нужна
+    await save();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(await row(td, ids.crossPay)).toMatchObject({ walletId: ids.usd, amountMinor: 5_000, debtAmountMinor: null });
+  });
+
+  it('перенос на кошелёк в валюте долга без перенабора суммы: в поле встаёт сумма в валюте долга (50 $), а не списание в сомони; обратно — списание', async () => {
+    const { td, ids, onClose } = await openEdit((i) => i.crossPay);
+    await pickWallet('Доллары · USD');
+    await waitFor(() => expect(amountField().value).toBe('50'));
+    await pickWallet('Наличные · TJS');
+    await waitFor(() => expect(amountField().value).toBe('545'));
+    await pickWallet('Доллары · USD');
+    await waitFor(() => expect(amountField().value).toBe('50'));
+    await save();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(await row(td, ids.crossPay)).toMatchObject({ walletId: ids.usd, amountMinor: 5_000, debtAmountMinor: null });
+    expect((await stateOf(td, ids.usdDebt)).remainingMinor).toBe(5_000);
   });
 
   it('кошелёк в той же валюте менять можно: связь остаётся', async () => {
@@ -216,7 +263,7 @@ const ENTRY_DELETE = 'сумма и остаток долга не изменя�
 
 /** Как openEdit, но после общей подготовки — ещё своя (extra возвращает id операции, которую открыть). */
 async function openEditAfter(extra: (s: Store, ids: Ids) => Promise<string>) {
-  const ids = { cash: '', card: '', usd: '', debt: '', issue: '', payment: '', rule: '', ruleTx: '', plain: '' } as Ids;
+  const ids = { cash: '', card: '', usd: '', debt: '', issue: '', payment: '', rule: '', ruleTx: '', plain: '', usdDebt: '', crossPay: '' } as Ids;
   let target = '';
   const td = opsDeps([table()], {
     setup: async (s) => {

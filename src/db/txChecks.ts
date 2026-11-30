@@ -47,12 +47,13 @@ export async function checkCategoryOf(ctx: RepoContext, f: { kind: TxKind; categ
 }
 
 /**
- * Долг операции/платежа: существует и жив; в архиве — нельзя выбрать заново; валюта кошелька = валюте долга
- * (иначе остаток долга нельзя посчитать). Закрытый долг выбрать можно: платёж мог прийти уже после закрытия.
+ * Долг операции/платежа: существует и жив; в архиве — нельзя выбрать заново. Валюта кошелька = валюте долга — тогда суммы
+ * в валюте долга нет; иначе она обязательна (остаток долга считается по ней: платёж в USD-долг с сомони-кошелька хранит и
+ * списание, и сколько долларов он погасил). Закрытый долг выбрать можно: платёж мог прийти уже после закрытия.
  */
 export async function checkDebtLink(
   ctx: RepoContext,
-  f: { debtId: UUID | null },
+  f: { debtId: UUID | null; debtAmountMinor?: Minor | null },
   wallet: Pick<Wallet, 'currency' | 'name'>,
   prev?: { debtId: UUID | null },
 ): Promise<LocalRow<Debt> | null> {
@@ -63,9 +64,16 @@ export async function checkDebtLink(
   if (debt.archivedAt !== null && prev?.debtId !== f.debtId) {
     throw new ValidationError(`Долг «${debt.counterparty}» в архиве: верните его из архива или выберите другой`);
   }
+  const debtAmount = f.debtAmountMinor ?? null;
   if (debt.currency !== wallet.currency) {
+    if (debtAmount === null) {
+      throw new ValidationError(
+        `Валюта кошелька «${wallet.name}» (${wallet.currency}) не совпадает с валютой долга «${debt.counterparty}» (${debt.currency}): укажите сумму в валюте долга`,
+      );
+    }
+  } else if (debtAmount !== null) {
     throw new ValidationError(
-      `Валюта кошелька «${wallet.name}» (${wallet.currency}) не совпадает с валютой долга «${debt.counterparty}» (${debt.currency})`,
+      `Сумма в валюте долга не нужна: валюта кошелька «${wallet.name}» совпадает с валютой долга «${debt.counterparty}» (${debt.currency})`,
     );
   }
   return debt;

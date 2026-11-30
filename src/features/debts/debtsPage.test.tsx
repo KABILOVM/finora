@@ -220,21 +220,42 @@ describe('шит «Новый долг»', () => {
     expect(await storeOf(td).db.debts.count()).toBe(1);
   });
 
-  it('нет кошелька в такой валюте: предложено «на бумаге» с пояснением, галочка недоступна', async () => {
+  it('нет кошелька в валюте долга: деньги идут с другого кошелька по курсу, долг остаётся в своей валюте', async () => {
+    const td = await openPage(async (s) => {
+      await s.transactions.create({ kind: 'income', walletId: await cashOf(s), amountMinor: 100_000, occurredOn: '2026-10-01' });
+    });
+    await open();
+    choose('Валюта', 'USD — Доллар США');
+    await name('Джон');
+    await tapAmount('20');
+    const writeOff = await waitFor(() => screen.getByRole('textbox', { name: /^Спишется/ }) as HTMLInputElement);
+    expect(writeOff.value.replace(/\s/g, '')).toBe('218');
+    expect((screen.getByRole('checkbox', { name: 'Записать движение денег' }) as HTMLInputElement).disabled).toBe(false);
+    await save();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Новый долг' })).toBeNull());
+    const s = storeOf(td);
+    const debt = (await s.db.debts.toArray())[0]!;
+    expect(debt).toMatchObject({ currency: 'USD', principalMinor: 2_000 });
+    expect((await s.db.transactions.toArray()).find((t) => t.debtId === debt.id)).toMatchObject({
+      kind: 'expense',
+      amountMinor: 21_800,
+      debtAmountMinor: 2_000,
+      baseAmountMinor: 21_800,
+    });
+    expect((await walletBalance(td)).get(await cashOf(s))).toBe(100_000 - 21_800);
+  });
+
+  it('долг в чужой валюте без движения денег: «на бумаге», поля списания нет', async () => {
     const td = await openPage();
     await open();
     choose('Валюта', 'USD — Доллар США');
-    const note = await waitFor(() => document.querySelector('[data-testid="debt-paper-note"]')!);
-    expect(text(note)).toContain('Нет кошелька в валюте USD');
-    expect(text(note)).toContain('«на бумаге»');
-    expect((screen.getByRole('checkbox', { name: 'Записать движение денег' }) as HTMLInputElement).disabled).toBe(true);
+    await user.click(screen.getByRole('checkbox', { name: 'Записать движение денег' }));
+    expect(screen.queryByRole('textbox', { name: /^Спишется/ })).toBeNull();
     await name('Джон');
     await tapAmount('20');
     await save();
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Новый долг' })).toBeNull());
-    const s = storeOf(td);
-    expect((await s.db.debts.toArray())[0]).toMatchObject({ currency: 'USD', principalMinor: 2_000 });
-    expect(await s.db.transactions.count()).toBe(0);
+    expect(await storeOf(td).db.transactions.count()).toBe(0);
   });
 
   const usdWallet = async (s: Store) => {

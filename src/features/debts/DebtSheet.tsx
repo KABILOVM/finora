@@ -13,7 +13,8 @@ import { annuityPlan, formatRateBp } from '@/domain/interest';
 import { formatMinor } from '@/domain/money';
 import type { CurrencyCode, Debt, DebtDirection, LocalRow, Minor } from '@/domain/types';
 import { endSentence } from '@/features/transactions/txDisplay';
-import { NOTE_MAX } from '@/features/transactions/txForm';
+import { formatRate, NOTE_MAX, parseRateText } from '@/features/transactions/txForm';
+import { useRates } from '@/rates/hooks';
 import { addDays, todayLocal } from '@/lib/dates';
 import { freshPlanIds, saveDebtEdit, saveNewDebt, saveTopUp } from './debtActions';
 import { debtEntryLines, entryEditText } from './debtEditMoney';
@@ -27,6 +28,7 @@ import { DebtEditMoneySection } from './DebtEditMoneySection';
 import { DebtInterestSection } from './DebtInterestSection';
 import { DebtMoneySection } from './DebtMoneySection';
 import { rankWallets, usePopularity } from '@/features/transactions/popularity';
+import { useCrossFx } from './useCrossFx';
 import { useWalletFx } from './useWalletFx';
 
 export interface DebtSheetProps {
@@ -111,6 +113,11 @@ export function DebtSheet({ debt, paidMinor = 0, defaultDirection = 'lent', base
   const [walletPick, setWalletPick] = useState<string | null>(null);
   const [walletError, setWalletError] = useState<string | null>(null);
   const [rateError, setRateError] = useState<string | null>(null);
+  const [crossError, setCrossError] = useState<string | null>(null);
+  // Курс займа (для справочной курсовой разницы): null — человек поле не трогал, показываем подсказку (у нового долга — текущий курс)
+  const { getRate } = useRates();
+  const [loanText, setLoanText] = useState<string | null>(null);
+  const [loanError, setLoanError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [joinId, setJoinId] = useState<string | null>(null);
   const [declinedKey, setDeclinedKey] = useState<string | null>(null);
@@ -155,10 +162,14 @@ export function DebtSheet({ debt, paidMinor = 0, defaultDirection = 'lent', base
   const categoryOptions = debtCategoryOptions(usedCategories ?? []);
 
   const pop = usePopularity();
-  const candidates = (wallets ?? []).filter((w) => w.currency === form.currency);
+  const candidates = wallets ?? [];
+  const sameCurrency = candidates.filter((w) => w.currency === form.currency);
   const defaultWalletId = settings?.defaultWalletId ?? null;
+  // по умолчанию — кошелёк валюты долга; нет такого — любой (сумма пересчитается по курсу)
   const walletId =
     candidates.find((w) => w.id === walletPick)?.id ??
+    sameCurrency.find((w) => w.id === defaultWalletId)?.id ??
+    sameCurrency[0]?.id ??
     candidates.find((w) => w.id === defaultWalletId)?.id ??
     candidates[0]?.id ??
     null;
@@ -170,6 +181,24 @@ export function DebtSheet({ debt, paidMinor = 0, defaultDirection = 'lent', base
   const moneyOn = (!editing || newEntry) && wanted && candidates.length > 0 && walletId !== null;
   const wallet = candidates.find((w) => w.id === walletId);
   const fx = useWalletFx(moneyOn ? wallet?.currency : undefined, base);
+  // Кошелёк в другой валюте, чем долг: списание считается по курсу из суммы долга (у новой выдачи при правке — из разницы)
+  const cross = moneyOn && wallet !== undefined && wallet.currency !== form.currency;
+  const crossFx = useCrossFx(form.currency, wallet, newEntry ? delta : form.amountMinor, { controlled: true });
+  // Поле курса займа — у долга не в основной валюте, который записан «на бумаге» (у выдачи деньгами свой курс в снимке операции) или правится
+  const loanVisible = form.currency !== base && !joined && (editing || !moneyOn);
+  const sameCurrencyAsOrig = orig !== null && form.currency === orig.currency;
+  const loanSuggested =
+    editing
+      ? sameCurrencyAsOrig && orig.loanFxRate != null && orig.loanFxBase === base
+        ? formatRate(orig.loanFxRate)
+        : ''
+      : form.currency !== base
+        ? (() => {
+            const r = getRate(form.currency, base);
+            return r ? formatRate(r.rate) : '';
+          })()
+        : '';
+  const loanShown = loanText ?? loanSuggested;
 
   if (wallets === undefined || settings === undefined || pop === undefined) return null;
 
@@ -207,8 +236,21 @@ export function DebtSheet({ debt, paidMinor = 0, defaultDirection = 'lent', base
     const { errors: found, value } = validateDebtForm(form);
     setWalletError(null);
     setRateError(null);
+    setCrossError(null);
+    setLoanError(null);
     if (!value) return setErrors(found);
+    let loanRate: number | null = null;
+    if (loanVisible && loanShown.trim() !== '') {
+      loanRate = parseRateText(loanShown);
+      if (loanRate === null) return setLoanError('Курс — число больше нуля, например 10,9');
+    }
     let resolved: ReturnType<typeof fx.resolve> | null = null;
+    const crossResolved = cross ? crossFx.resolve() : null;
+    if (crossResolved !== null && !crossResolved.ok) {
+      setErrors({});
+      return setCrossError(crossResolved.error);
+    }
+    const walletAmount = crossResolved?.ok ? { walletAmountMinor: crossResolved.walletMinor } : {};
     if (moneyOn) {
       resolved = fx.resolve();
       if (!resolved.ok) {
@@ -226,7 +268,7 @@ export function DebtSheet({ debt, paidMinor = 0, defaultDirection = 'lent', base
     try {
       if (joined) {
         const movement =
-          moneyOn && walletId !== null ? { walletId, txId: ids.current.txId, ...(resolved?.ok && resolved.fx ? { fx: resolved.fx } : {}) } : null;
+          moneyOn && walletId !== null ? { walletId, txId: ids.current.txId, ...(resolved?.ok && resolved.fx ? { fx: resolved.fx } : {}), ...walletAmount } : null;
         const res = await saveTopUp(store, {
           debtId: joined.debt.id,
           direction: form.direction,
@@ -237,6 +279,7 @@ export function DebtSheet({ debt, paidMinor = 0, defaultDirection = 'lent', base
           movement,
         });
         if (resolved?.ok) resolved.remember();
+        if (crossResolved?.ok) crossResolved.remember();
         toast.success(res.tx ? 'Добавлено к долгу, деньги учтены в кошельке' : 'Добавлено к долгу «на бумаге»');
         onCreated?.(res.debt);
       } else if (!orig) {
@@ -250,6 +293,7 @@ export function DebtSheet({ debt, paidMinor = 0, defaultDirection = 'lent', base
             interestRateBp: value.interestRateBp,
             termMonths: value.termMonths,
             currency: form.currency,
+            ...(loanRate !== null ? { loanFxRate: loanRate, loanFxBase: base } : {}),
             openedOn: value.openedOn,
             dueOn: value.dueOn,
             note: value.note,
@@ -257,10 +301,11 @@ export function DebtSheet({ debt, paidMinor = 0, defaultDirection = 'lent', base
           },
           movement:
             moneyOn && walletId !== null
-              ? { walletId, txId: ids.current.txId, ...(resolved?.ok && resolved.fx ? { fx: resolved.fx } : {}) }
+              ? { walletId, txId: ids.current.txId, ...(resolved?.ok && resolved.fx ? { fx: resolved.fx } : {}), ...walletAmount }
               : null,
         });
         if (resolved?.ok) resolved.remember();
+        if (crossResolved?.ok) crossResolved.remember();
         toast.success(res.tx ? 'Долг записан, деньги учтены в кошельке' : 'Долг записан «на бумаге»');
         onCreated?.(res.debt);
       } else {
@@ -277,15 +322,20 @@ export function DebtSheet({ debt, paidMinor = 0, defaultDirection = 'lent', base
         if (value.category !== normalizeDebtCategory(orig.category ?? '')) patch.category = value.category;
         if (!locked && form.direction !== orig.direction) patch.direction = form.direction;
         if (!locked && form.currency !== orig.currency) patch.currency = form.currency;
+        if (loanVisible && loanText !== null && loanText !== loanSuggested) {
+          patch.loanFxRate = loanRate;
+          patch.loanFxBase = loanRate !== null ? base : null;
+        }
         const res = await saveDebtEdit(store, {
           debtId: orig.id,
           patch,
           money: wanted && (followsEntries || newEntry),
           ...(moneyOn && walletId !== null
-            ? { newEntry: { walletId, txId: ids.current.txId, occurredOn: value.openedOn, ...(resolved?.ok && resolved.fx ? { fx: resolved.fx } : {}) } }
+            ? { newEntry: { walletId, txId: ids.current.txId, occurredOn: value.openedOn, ...(resolved?.ok && resolved.fx ? { fx: resolved.fx } : {}), ...walletAmount } }
             : {}),
         });
         if (resolved?.ok && res.moved) resolved.remember();
+        if (crossResolved?.ok && res.moved) crossResolved.remember();
         toast.success(res.moved ? 'Долг сохранён, деньги в кошельке обновлены' : 'Долг сохранён');
       }
       onClose();
@@ -442,6 +492,22 @@ export function DebtSheet({ debt, paidMinor = 0, defaultDirection = 'lent', base
           )}
         </div>
 
+        {loanVisible && (
+          <TextInput
+            label={`Курс на момент займа, ${currencyInfo(base).symbol} за 1 ${currencyInfo(form.currency).symbol}`}
+            hint="Необязательно: нужен только для справочной курсовой разницы при погашении"
+            value={loanShown}
+            onChange={(e) => {
+              setLoanText(e.target.value);
+              setLoanError(null);
+            }}
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="Например, 10,9"
+            error={loanError}
+          />
+        )}
+
         {!joined && (
           <DebtInterestSection
             direction={form.direction}
@@ -502,6 +568,8 @@ export function DebtSheet({ debt, paidMinor = 0, defaultDirection = 'lent', base
             fx={fx}
             fxError={rateError}
             walletError={walletError}
+            crossFx={crossFx}
+            crossError={crossError}
           />
         )}
         {followsEntries && entryLines && (
@@ -528,6 +596,8 @@ export function DebtSheet({ debt, paidMinor = 0, defaultDirection = 'lent', base
             fx={fx}
             fxError={rateError}
             walletError={walletError}
+            crossFx={crossFx}
+            crossError={crossError}
           />
         )}
       </div>

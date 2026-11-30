@@ -15,6 +15,7 @@ import { requestAutoPostRun } from '@/recurring/autoPostState';
 import { buildReceivedView } from '@/recurring/received';
 import {
   checkRuleForm,
+  crossRuleInput,
   emptyRuleForm,
   formFromRule,
   ruleErrorField,
@@ -92,7 +93,9 @@ export function RuleSheet({ rule: liveRule, lookups, today, prefill, onClose }: 
   const wallet = form.walletId === null ? undefined : lookups.wallets.get(form.walletId);
   const toWallet = form.toWalletId === null ? undefined : lookups.wallets.get(form.toWalletId);
   const debt = form.debtId === null ? undefined : lookups.debts.get(form.debtId);
-  const currency = wallet?.currency ?? base;
+  // План «Платить частями» в валюте долга правится в валюте долга (пока выбран тот же долг): сумма в форме — сумма в валюте долга
+  const crossRule = rule !== null && rule.debtAmountMinor != null && form.debtId === rule.debtId;
+  const currency = crossRule && debt ? debt.currency : (wallet?.currency ?? base);
   const isTransfer = form.kind === 'transfer';
 
   const categories = useMemo<ChipOption[]>(() => {
@@ -180,19 +183,32 @@ export function RuleSheet({ rule: liveRule, lookups, today, prefill, onClose }: 
 
   const save = async () => {
     if (busyRef.current) return;
-    const check = checkRuleForm(form, { wallet, toWallet, debt, received });
+    const check = checkRuleForm(form, { wallet, toWallet, debt, received, crossPlan: crossRule });
     if (!check.ok) {
       setErrors(check.errors);
       return;
+    }
+    let input = check.input;
+    if (crossRule && rule && wallet && debt) {
+      const prepared = crossRuleInput(input, rule, {
+        debtCurrency: debt.currency,
+        walletCurrency: wallet.currency,
+        rate: getRate(debt.currency, wallet.currency)?.rate ?? null,
+      });
+      if (!prepared.ok) {
+        setErrors({ amount: prepared.error });
+        return;
+      }
+      input = prepared.input;
     }
     busyRef.current = true;
     setBusy(true);
     setErrors({});
     try {
       if (!rule) {
-        await store.recurring.create(check.input);
+        await store.recurring.create(input);
       } else {
-        const patch = ruleFormPatch(check.input, rule);
+        const patch = ruleFormPatch(input, rule);
         if (Object.keys(patch).length > 0) await store.recurring.update(rule.id, patch);
       }
       toast.success(editing ? 'Платёж сохранён' : 'Платёж добавлен');

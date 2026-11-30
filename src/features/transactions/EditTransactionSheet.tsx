@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { AmountInput } from '@/components/AmountInput';
 import { Button } from '@/components/Button';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState } from '@/components/EmptyState';
@@ -10,8 +11,9 @@ import { DateChip } from './DateChip';
 import { useToast } from '@/components/Toast';
 import { useCategories, useSettings, useStore, useWallets } from '@/db';
 import { isAdjustment } from '@/domain/adjustment';
+import { currencyInfo } from '@/domain/currency';
 import { formatMinor } from '@/domain/money';
-import type { Category, LocalRow, Settings, Transaction, Wallet } from '@/domain/types';
+import type { Category, LocalRow, Minor, Settings, Transaction, Wallet } from '@/domain/types';
 import { overpayAfterEdit, type EditOverpay } from '@/features/debts/editOverpay';
 import { TxLinkNotice } from '@/features/debts/TxLinkNotice';
 import { useDebtTxRole } from '@/features/debts/useDebtTxRole';
@@ -27,6 +29,7 @@ import { changedFields, formFromTx, GENERIC_SAVE_ERROR, isFormDirty } from './tx
 import { TxFormFields } from './TxFormFields';
 import { useCloseDuplicateEntry } from './useCloseDuplicateEntry';
 import { buildCategoryOptions } from '@/features/categories/categoryTree';
+import { FieldGroup } from './FieldGroup';
 import { useScrollToError } from './useScrollToError';
 import { tagsOf } from '@/features/trips/trips';
 import { useTxFormController } from './useTxFormController';
@@ -160,6 +163,24 @@ function EditForm({ tx, wallets, categories, settings, pop, onClose, closing }: 
   const [deleting, setDeleting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const debtRole = useDebtTxRole(orig);
+  // Кошелёк в другой валюте, чем долг, — нужна сумма в валюте долга (по ней считается остаток долга); в валюте долга её нет и она очищается сама
+  const debt = debtRole?.debt ?? null;
+  const [debtAmount, setDebtAmount] = useState<Minor | null>(orig.debtAmountMinor ?? null);
+  const formWalletCurrency = wallets.find((w) => w.id === c.form.walletId)?.currency;
+  const crossDebt = orig.debtId !== null && debt !== null && formWalletCurrency !== undefined && formWalletCurrency !== debt.currency;
+  // Платёж с кошелька в другой валюте: пока его переносят на кошелёк в валюте долга, в поле суммы встаёт сумма в валюте долга
+  // (операция теперь проходит через кошелёк в этой валюте), а при возврате на прежний кошелёк — прежнее списание. Набранную руками сумму не трогаем.
+  const swappedToDebtAmount = useRef(false);
+  useEffect(() => {
+    if (orig.debtAmountMinor == null || debt === null || formWalletCurrency === undefined) return;
+    if (formWalletCurrency === debt.currency && !swappedToDebtAmount.current && c.form.amountMinor === orig.amountMinor) {
+      swappedToDebtAmount.current = true;
+      c.set({ amountMinor: orig.debtAmountMinor });
+    } else if (formWalletCurrency !== debt.currency && swappedToDebtAmount.current) {
+      swappedToDebtAmount.current = false;
+      if (c.form.amountMinor === orig.debtAmountMinor) c.set({ amountMinor: orig.amountMinor });
+    }
+  }, [c, debt, formWalletCurrency, orig.amountMinor, orig.debtAmountMinor]);
   // что станет с долгом после удаления: платёж — остаток пересчитается; выдача — сумма долга задана в самом долге
   const debtEffect =
     debtRole?.role === 'payment' || (debtRole === undefined && orig.debtId) // роль ещё читается — как раньше, про остаток
@@ -185,6 +206,18 @@ function EditForm({ tx, wallets, categories, settings, pop, onClose, closing }: 
     try {
       // Только изменённое против того, что человек видел при открытии. Ничего не менял — в базу не пишем.
       const patch = changedFields(prepared.input, orig);
+      // Кошелёк в другой валюте, чем долг, — без суммы в валюте долга остаток не посчитать. Смотрим долг в базе сейчас, а не то, что
+      // успело прочитаться для показа поля.
+      const linkedDebt = orig.debtId ? await store.db.debts.get(orig.debtId) : undefined;
+      const targetWallet = wallets.find((w) => w.id === prepared.input.walletId);
+      if (linkedDebt && targetWallet && targetWallet.currency !== linkedDebt.currency) {
+        if (debtAmount === null || debtAmount <= 0) {
+          closing.current = false;
+          c.fail('Укажите сумму в валюте долга');
+          return;
+        }
+        if (debtAmount !== (orig.debtAmountMinor ?? null)) patch.debtAmountMinor = debtAmount;
+      }
       if (Object.keys(patch).length > 0) {
         // Операция по долгу / по расписанию остаётся связанной: связь передаётся явно, а не «по умолчанию». Тогда репозиторий
         // сам проверит новую пару вид+кошелёк против долга (валюта обязана совпасть) и откажет понятным текстом, например
@@ -307,6 +340,21 @@ function EditForm({ tx, wallets, categories, settings, pop, onClose, closing }: 
             <Receipt txId={tx.id} currency={wallets.find((w) => w.id === tx.walletId)?.currency ?? tx.baseCurrency} />
           )}
           <TxFormFields c={c} wallets={selectableRanked} categories={categoryOptions} onSubmit={() => void save()} {...(knownTags ? { noteTags: knownTags } : {})} />
+          {crossDebt && debt && (
+            <FieldGroup
+              label={`${debtRole?.role === 'entry' ? 'Выдано в долг' : 'Гасит долга'}, ${currencyInfo(debt.currency).symbol}`}
+              hint="сумма в валюте долга"
+              className="mt-3"
+            >
+              <AmountInput
+                currency={debt.currency}
+                value={debtAmount}
+                onChange={setDebtAmount}
+                label={`${debtRole?.role === 'entry' ? 'Выдано в долг' : 'Гасит долга'}, ${currencyInfo(debt.currency).symbol}`}
+                showKeypad={false}
+              />
+            </FieldGroup>
+          )}
           {/* как и «Повторить»: операция по долгу шаблоном не бывает */}
           {canRepeat && c.form.amountMinor !== null && c.form.amountMinor > 0 && c.form.walletId && (
             <Button

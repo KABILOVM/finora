@@ -47,7 +47,7 @@ export function checkPlanRefs(file: BackupFile, st: PlanState, winners: PlanWinn
     const debt = rule.debtId === null ? null : st.debts.get(rule.debtId);
     if (debt === undefined) fail('Резервная копия: регулярный платёж ссылается на несуществующий долг');
     if (!winners.rules.has(rule.id) || rule.deletedAt !== null) continue;
-    if (debt && debt.currency !== wallet.currency) {
+    if (debt && debt.currency !== wallet.currency && rule.debtAmountMinor == null) {
       fail(`Резервная копия: валюта кошелька регулярного платежа не совпадает с валютой долга «${debt.counterparty}»`);
     }
     if (toWallet && transferCreatesMoney(wallet.currency, toWallet.currency, rule.amountMinor, rule.toAmountMinor)) {
@@ -81,7 +81,11 @@ export function checkDebtPins(
   }
 }
 
-/** Живая операция из файла по долгу — в валюте этого долга (как и в репозитории). */
+/**
+ * Живая операция из файла по долгу — в валюте этого долга или с суммой в валюте долга (как и в репозитории): при разных
+ * валютах кошелька и долга сумма в валюте долга обязательна. Лишняя сумма при одинаковых валютах — не порча файла: её снимает
+ * dropRedundantDebtAmounts (остаток долга такую сумму и так не учитывает).
+ */
 export function checkDebtCurrencies(
   txs: Index<LocalRow<Transaction>>,
   winners: ReadonlySet<string>,
@@ -92,7 +96,7 @@ export function checkDebtCurrencies(
     if (!winners.has(t.id) || t.deletedAt !== null || t.debtId === null) continue;
     const debt = debts.get(t.debtId);
     const wallet = wallets.get(t.walletId);
-    if (debt && wallet && debt.currency !== wallet.currency) {
+    if (debt && wallet && debt.currency !== wallet.currency && t.debtAmountMinor == null) {
       fail(`Резервная копия, операция от ${t.occurredOn}: валюта кошелька не совпадает с валютой долга «${debt.counterparty}»`);
     }
   }
@@ -118,5 +122,34 @@ export function checkTransferFees(
     if (from && to && from.currency === t.baseCurrency && t.toAmountMinor !== null && t.baseAmountMinor !== t.amountMinor - t.toAmountMinor) {
       fail(`Резервная копия, перевод от ${t.occurredOn}: комиссия не равна разнице «списано − зачислено»`);
     }
+  }
+}
+
+/**
+ * Сумма в валюте долга при совпадающих валютах кошелька и долга лишняя: остаток долга и напоминания её не учитывают. Такое состояние
+ * оставляет старое приложение, когда человек «чинит» кошелёк платежа в чужой валюте. Копия с таким состоянием не отвергается
+ * (иначе её нельзя было бы загрузить), а лишняя сумма снимается у операций и планов из файла. Меняет строки, которые импорт запишет.
+ */
+export function dropRedundantDebtAmounts(
+  txs: Index<LocalRow<Transaction>>,
+  txWinners: ReadonlySet<string>,
+  rules: Index<LocalRow<RecurringRule>>,
+  ruleWinners: ReadonlySet<string>,
+  wallets: Index<LocalRow<Wallet>>,
+  debts: Index<LocalRow<Debt>>,
+): void {
+  const redundant = (row: { walletId: string; debtId: string | null; debtAmountMinor?: number | null }): boolean => {
+    if (row.debtId === null || row.debtAmountMinor == null) return false;
+    const debt = debts.get(row.debtId);
+    const wallet = wallets.get(row.walletId);
+    return debt !== undefined && wallet !== undefined && debt.currency === wallet.currency;
+  };
+  for (const id of txWinners) {
+    const t = txs.get(id);
+    if (t && redundant(t)) t.debtAmountMinor = null;
+  }
+  for (const id of ruleWinners) {
+    const r = rules.get(id);
+    if (r && redundant(r)) r.debtAmountMinor = null;
   }
 }

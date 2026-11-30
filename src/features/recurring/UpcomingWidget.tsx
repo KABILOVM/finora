@@ -96,6 +96,11 @@ export default function UpcomingWidget() {
   const post = async (item: UpcomingItem) => {
     const key = itemKey(item);
     if (busyRef.current.has(key)) return;
+    // План в валюте долга с кошельком другой валюты: сколько спишется, зависит от курса, — в одно касание не проводим, а показываем окно
+    if (item.rule.debtAmountMinor != null) {
+      setPosting({ ruleId: item.rule.id, date: item.date });
+      return;
+    }
     const wallet = lookups.wallets.get(item.rule.walletId);
     const toWallet = item.rule.toWalletId === null ? undefined : lookups.wallets.get(item.rule.toWalletId);
     let fx: { rate: number; source: string } | undefined;

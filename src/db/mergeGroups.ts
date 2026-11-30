@@ -32,7 +32,7 @@ export const NON_MERGED_FIELDS: readonly string[] = ['id', 'createdAt', 'clientU
 
 export const MERGE_GROUPS: Readonly<Record<SyncTableName, Readonly<Record<GroupName, readonly string[]>>>> = {
   transactions: {
-    money: ['kind', 'walletId', 'toWalletId', 'amountMinor', 'toAmountMinor', 'categoryId', 'debtId', 'baseCurrency', 'baseAmountMinor', 'fxRate', 'fxSource', 'foreignCurrency', 'foreignAmountMinor'],
+    money: ['kind', 'walletId', 'toWalletId', 'amountMinor', 'toAmountMinor', 'categoryId', 'debtId', 'baseCurrency', 'baseAmountMinor', 'fxRate', 'fxSource', 'foreignCurrency', 'foreignAmountMinor', 'debtAmountMinor'],
     date: ['occurredOn'],
     note: ['note'],
     /** Происхождение (регулярный платёж, по которому создана операция); задаётся при создании и не правится. */
@@ -68,6 +68,8 @@ export const MERGE_GROUPS: Readonly<Record<SyncTableName, Readonly<Record<GroupN
   debts: {
     party: ['direction', 'counterparty'],
     amount: ['principalMinor', 'currency'],
+    /** Курс займа (для справочной курсовой разницы): курс и его базовая валюта едут вместе, правятся отдельно от суммы. */
+    loanFx: ['loanFxRate', 'loanFxBase'],
     /** Проценты, ставка и срок — одной группой: ставка и срок без процентов сервер не примет. */
     interest: ['interestMinor', 'interestRateBp', 'termMonths'],
     /** Объединение: в состав какого долга входит этот. */
@@ -81,7 +83,7 @@ export const MERGE_GROUPS: Readonly<Record<SyncTableName, Readonly<Record<GroupN
     deleted: ['deletedAt'],
   },
   recurring_rules: {
-    money: ['kind', 'walletId', 'toWalletId', 'amountMinor', 'toAmountMinor', 'categoryId', 'debtId'],
+    money: ['kind', 'walletId', 'toWalletId', 'amountMinor', 'toAmountMinor', 'categoryId', 'debtId', 'debtAmountMinor'],
     schedule: ['frequency', 'intervalN', 'startOn', 'endOn'],
     mode: ['autoPost'],
     note: ['note'],

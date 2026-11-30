@@ -11,6 +11,11 @@ export interface IssueMovement {
   txId: UUID;
   /** Курс кошелька к основной валюте (нужен, если кошелёк не в основной валюте). */
   fx?: { rate: number; source: string };
+  /**
+   * Сумма выдачи/получения в валюте КОШЕЛЬКА — когда он в другой валюте, чем долг (долг $100, с сомони-кошелька ушло 1 090 с.).
+   * Тогда сумма долга (или пополнения) хранится в операции как debtAmountMinor. Кошелёк в валюте долга — не задаётся.
+   */
+  walletAmountMinor?: Minor;
 }
 
 export interface NewDebtPlan {
@@ -53,7 +58,8 @@ export async function saveNewDebt(store: Store, plan: NewDebtPlan): Promise<NewD
         {
           kind: issueKind(direction),
           walletId: plan.movement.walletId,
-          amountMinor: principalMinor,
+          amountMinor: plan.movement.walletAmountMinor ?? principalMinor,
+          ...(plan.movement.walletAmountMinor !== undefined ? { debtAmountMinor: principalMinor } : {}),
           categoryId: null,
           occurredOn: openedOn,
           note: '',
@@ -117,17 +123,19 @@ export async function saveDebtEdit(store: Store, plan: DebtEditPlan): Promise<De
       const adjustment = planEntryAdjustment(entries, delta);
       for (const step of adjustment.steps) {
         if (step.toMinor === 0) await store.transactions.softDelete(step.txId);
+        else if (step.toWalletMinor !== undefined) await store.transactions.update(step.txId, { amountMinor: step.toWalletMinor, debtAmountMinor: step.toMinor });
         else await store.transactions.update(step.txId, { amountMinor: step.toMinor });
       }
       if (entries.length > 0 || delta < 0 || !plan.newEntry) return { debt, moved: adjustment.steps.length > 0 };
 
-      const { walletId, txId, occurredOn, fx } = plan.newEntry;
+      const { walletId, txId, occurredOn, fx, walletAmountMinor } = plan.newEntry;
       if (!(await db.transactions.get(txId))) {
         await store.transactions.create(
           {
             kind: issueKind(debt.direction),
             walletId,
-            amountMinor: delta,
+            amountMinor: walletAmountMinor ?? delta,
+            ...(walletAmountMinor !== undefined ? { debtAmountMinor: delta } : {}),
             categoryId: null,
             occurredOn,
             note: '',
@@ -147,7 +155,10 @@ export interface PaymentPlan {
   direction: DebtDirection;
   txId: UUID;
   walletId: UUID;
+  /** В валюте кошелька. */
   amountMinor: Minor;
+  /** В валюте долга — когда кошелёк в другой валюте (платёж в $-долг с сомони-кошелька); при одной валюте не задаётся. */
+  debtAmountMinor?: Minor;
   occurredOn: IsoDate;
   note: string;
   fx?: { rate: number; source: string };
@@ -155,7 +166,8 @@ export interface PaymentPlan {
 
 /**
  * Платёж по долгу: для «мне должны» — доход, для «я должен» — расход, без категории, с debtId.
- * Валюту кошелька проверяет репозиторий (она обязана совпасть с валютой долга). id заранее — двойное нажатие дубля не даст.
+ * Кошелёк может быть и в другой валюте — тогда обязательна сумма в валюте долга (проверяет репозиторий).
+ * id заранее — двойное нажатие дубля не даст.
  */
 export function savePayment(store: Store, p: PaymentPlan): Promise<LocalRow<Transaction>> {
   return store.transactions.create(
@@ -167,10 +179,19 @@ export function savePayment(store: Store, p: PaymentPlan): Promise<LocalRow<Tran
       occurredOn: p.occurredOn,
       note: p.note.trim(),
       debtId: p.debtId,
+      ...(p.debtAmountMinor !== undefined ? { debtAmountMinor: p.debtAmountMinor } : {}),
       ...(p.fx ? { fx: p.fx } : {}),
     },
     { id: p.txId },
   );
+}
+
+/**
+ * Курс займа долга (для справочной курсовой разницы): единиц `base` за 1 единицу валюты долга. null — убрать курс.
+ * На остаток и кошельки не влияет.
+ */
+export function saveDebtLoanRate(store: Store, debtId: UUID, loan: { rate: number; base: CurrencyCode } | null): Promise<LocalRow<Debt>> {
+  return store.debts.update(debtId, { loanFxRate: loan?.rate ?? null, loanFxBase: loan?.base ?? null });
 }
 
 export interface TopUpPlan {
@@ -230,7 +251,8 @@ export async function saveTopUp(store: Store, plan: TopUpPlan): Promise<TopUpRes
         {
           kind: issueKind(plan.direction),
           walletId: plan.movement.walletId,
-          amountMinor: plan.amountMinor,
+          amountMinor: plan.movement.walletAmountMinor ?? plan.amountMinor,
+          ...(plan.movement.walletAmountMinor !== undefined ? { debtAmountMinor: plan.amountMinor } : {}),
           categoryId: null,
           occurredOn: plan.occurredOn,
           note: plan.note.trim(),
@@ -289,6 +311,58 @@ export async function saveNetting(store: Store, plan: NettingPlanInput): Promise
   );
 }
 
+export interface CrossNettingInput {
+  lentDebtId: UUID;
+  borrowedDebtId: UUID;
+  /** Кошелёк в валюте одного из двух долгов. */
+  walletId: UUID;
+  occurredOn: IsoDate;
+  note: string;
+  /** Сколько зачитывается из каждого долга — в его валюте. */
+  lentAmountMinor: Minor;
+  borrowedAmountMinor: Minor;
+  /** Сумма обоих платежей на кошельке (одна и та же — деньги на кошельке не меняются): равна сумме долга в валюте кошелька. */
+  walletAmountMinor: Minor;
+  lentTxId: UUID;
+  borrowedTxId: UUID;
+  fx?: { rate: number; source: string };
+}
+
+/**
+ * Взаимозачёт долгов в РАЗНЫХ валютах (мне должны $100, я должен 1 000 с.): два платежа на одну сумму кошелька в один день — доход по
+ * долгу «мне должны» и расход по долгу «я должен». Сторона в валюте кошелька пишется как есть, другая — с суммой в валюте долга.
+ * Остаток кошелька не меняется, оба долга уменьшаются. Одной транзакцией базы; повтор с теми же id ничего не дублирует.
+ */
+export async function saveCrossNetting(store: Store, p: CrossNettingInput): Promise<UUID[]> {
+  const { db } = store;
+  return db.transaction(
+    'rw',
+    [db.debts, db.transactions, db.wallets, db.categories, db.settings, db.recurring_rules, db.meta],
+    async (): Promise<UUID[]> => {
+      const ids = [p.lentTxId, p.borrowedTxId];
+      if (await db.transactions.get(p.lentTxId)) return ids;
+      const [wallet, lent, borrowed] = await Promise.all([db.wallets.get(p.walletId), db.debts.get(p.lentDebtId), db.debts.get(p.borrowedDebtId)]);
+      if (!wallet || !lent || !borrowed) throw new ValidationError('Кошелёк или долг не найден');
+      if (lent.currency === borrowed.currency) throw new ValidationError('Долги в одной валюте зачитываются обычным взаимозачётом');
+      if (wallet.currency !== lent.currency && wallet.currency !== borrowed.currency) {
+        throw new ValidationError(`Кошелёк «${wallet.name}» должен быть в валюте одного из долгов: ${lent.currency} или ${borrowed.currency}`);
+      }
+      const own = wallet.currency === lent.currency ? p.lentAmountMinor : p.borrowedAmountMinor;
+      if (own !== p.walletAmountMinor) throw new ValidationError('Сумма зачёта на кошельке должна совпадать с суммой долга в валюте кошелька');
+      const base = { walletId: p.walletId, categoryId: null, occurredOn: p.occurredOn, note: p.note.trim(), amountMinor: p.walletAmountMinor, ...(p.fx ? { fx: p.fx } : {}) };
+      await store.transactions.create(
+        { ...base, kind: paymentKind('lent'), debtId: p.lentDebtId, ...(wallet.currency !== lent.currency ? { debtAmountMinor: p.lentAmountMinor } : {}) },
+        { id: p.lentTxId },
+      );
+      await store.transactions.create(
+        { ...base, kind: paymentKind('borrowed'), debtId: p.borrowedDebtId, ...(wallet.currency !== borrowed.currency ? { debtAmountMinor: p.borrowedAmountMinor } : {}) },
+        { id: p.borrowedTxId },
+      );
+      return ids;
+    },
+  );
+}
+
 /** Отмена взаимозачёта: все его платежи убираются разом (мягкое удаление), остатки долгов возвращаются. */
 export function undoNetting(store: Store, txIds: readonly UUID[]): Promise<void> {
   const { db } = store;
@@ -302,7 +376,10 @@ export interface PayInPartsPlan {
   direction: DebtDirection;
   counterparty: string;
   walletId: UUID;
+  /** В валюте кошелька (если он в другой валюте, чем долг, — оценка списания при создании плана). */
   amountMinor: Minor;
+  /** Сумма плана в валюте долга — когда кошелёк в другой валюте: списание считается по курсу на дату каждого платежа. */
+  debtAmountMinor?: Minor;
   /** Дата первого платежа и последнего (правило после неё не срабатывает). */
   startOn: IsoDate;
   endOn: IsoDate;
@@ -329,6 +406,7 @@ function createPlan(store: Store, p: PayInPartsPlan, id: UUID): Promise<LocalRow
       kind: paymentKind(p.direction),
       walletId: p.walletId,
       amountMinor: p.amountMinor,
+      ...(p.debtAmountMinor !== undefined ? { debtAmountMinor: p.debtAmountMinor } : {}),
       categoryId: null,
       debtId: p.debtId,
       note: `Долг: ${p.counterparty}`.slice(0, 200),

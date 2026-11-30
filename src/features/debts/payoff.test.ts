@@ -103,3 +103,10 @@ describe('planEndFor: когда закончится план, если дол�
     expect(planEndFor({ ...rule, amountMinor: 1 }, 10_000_000, '2026-11-01')).toBeNull();
   });
 });
+
+describe('planEndFor: план в валюте долга', () => {
+  it('считает платежи по сумме в валюте долга, а не по оценке списания в валюте кошелька', () => {
+    const rule = { frequency: 'monthly', intervalN: 1, startOn: '2026-11-15', amountMinor: 109_000, debtAmountMinor: 10_000 } as const;
+    expect(planEndFor(rule, 25_000, '2026-11-01')).toBe('2027-01-15'); // $250 по $100 — три платежа
+  });
+});

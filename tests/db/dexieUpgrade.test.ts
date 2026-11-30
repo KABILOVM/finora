@@ -817,6 +817,114 @@ describe('обновление базы с версии 11 до 12: раскла
   });
 });
 
+describe('обновление базы с версии 12 до 13: сумма в валюте долга и курс займа', () => {
+  const stores12 = {
+    settings: 'id, dirty, [dirty+clientUpdatedAt]',
+    wallets: 'id, dirty, sortOrder, [dirty+clientUpdatedAt]',
+    categories: 'id, dirty, kind, sortOrder, [dirty+clientUpdatedAt]',
+    transactions: 'id, dirty, occurredOn, walletId, toWalletId, categoryId, debtId, recurringRuleId, [walletId+occurredOn], [dirty+clientUpdatedAt]',
+    budgets: 'id, dirty, categoryId, [dirty+clientUpdatedAt]',
+    debts: 'id, dirty, direction, closedAt, archivedAt, [dirty+clientUpdatedAt]',
+    recurring_rules: 'id, dirty, startOn, archivedAt, [dirty+clientUpdatedAt]',
+    shopping_items: 'id, dirty, purchasedAt, transactionId, [dirty+clientUpdatedAt]',
+    savings_goals: 'id, dirty, walletId, [dirty+clientUpdatedAt]',
+    meta: 'key',
+  };
+  const ID = (n: number) => `0a3a28c0-5fdc-4385-8fca-7c24d9aaff${String(n).padStart(2, '0')}`;
+  const TX = [ID(41), ID(42), ID(43)] as const;
+  const DEBT = [ID(51), ID(52), ID(53)] as const;
+  const RULE = [ID(61), ID(62), ID(63)] as const;
+  const tx = (id: string, local: object) => ({
+    ...sync, id, kind: 'expense', walletId: WALLET, toWalletId: null, amountMinor: 1200, toAmountMinor: null, categoryId: CAT, occurredOn: '2026-10-05',
+    note: 'плов', baseCurrency: 'TJS', baseAmountMinor: 1200, fxRate: 1, fxSource: 'same', debtId: null, recurringRuleId: null,
+    foreignCurrency: null, foreignAmountMinor: null, syncError: null, ...local,
+  });
+  const debt = (id: string, local: object) => ({
+    ...sync, id, direction: 'borrowed', counterparty: 'Банк', principalMinor: 1_000_000, interestMinor: null, interestRateBp: null, termMonths: null,
+    mergedIntoId: null, category: '', currency: 'USD', openedOn: '2026-10-01', dueOn: null, note: '', closedAt: null, archivedAt: null, syncError: null, ...local,
+  });
+  const rule = (id: string, local: object) => ({
+    ...sync, id, kind: 'expense', walletId: WALLET, toWalletId: null, amountMinor: 1000, toAmountMinor: null, categoryId: null, debtId: null, note: '',
+    frequency: 'monthly', intervalN: 1, startOn: '2026-10-01', endOn: null, autoPost: 0, archivedAt: null, syncError: null, ...local,
+  });
+
+  it('у старых строк новые поля = null (а не undefined); три таблицы забираются заново; правки и память о них на месте', async () => {
+    const factory = new IDBFactory();
+    const old = new Dexie(dbNameFor(USER_A), { indexedDB: factory, IDBKeyRange });
+    old.version(12).stores(stores12);
+    await old.open();
+    const memory = { dirtyGroups: ['note'], dirtyBase: { note: { b: { note: '' }, at: '2026-10-02T00:00:00.000Z' } } };
+    await old.table('transactions').bulkAdd([
+      tx(TX[0], { dirty: 0, serverSeq: 4 }),
+      tx(TX[1], { dirty: 1, serverSeq: 5, note: 'плов у Али', ...memory }),
+      tx(TX[2], { dirty: 1, serverSeq: null }),
+    ]);
+    await old.table('debts').bulkAdd([debt(DEBT[0], { dirty: 0, serverSeq: 4 }), debt(DEBT[1], { dirty: 1, serverSeq: 5, note: 'договор', ...memory }), debt(DEBT[2], { dirty: 1, serverSeq: null })]);
+    await old.table('recurring_rules').bulkAdd([rule(RULE[0], { dirty: 0, serverSeq: 4 }), rule(RULE[1], { dirty: 1, serverSeq: 5, note: 'аренда', ...memory }), rule(RULE[2], { dirty: 1, serverSeq: null })]);
+    await old.table('meta').bulkPut([
+      { key: 'cursor:transactions', value: 5 },
+      { key: 'cursor:debts', value: 5 },
+      { key: 'cursor:recurring_rules', value: 5 },
+      { key: 'cursor:wallets', value: 9 },
+      { key: 'initialPullDone', value: true },
+    ]);
+    old.close();
+
+    const store = await open(factory);
+    try {
+      for (const table of ['transactions', 'debts', 'recurring_rules'] as const) {
+        expect(await store.db.meta.get(`cursor:${table}`)).toBeUndefined();
+        expect(await store.sync.getCursor(table)).toBe(0);
+        expect(await store.sync.needsResync(table), table).toBe(true);
+      }
+      expect(await store.sync.getCursor('wallets')).toBe(9);
+      expect(await store.sync.needsResync('wallets')).toBe(false);
+
+      const txNone = { debtAmountMinor: null };
+      const debtNone = { loanFxRate: null, loanFxBase: null };
+      const seenTx = await store.db.transactions.get(TX[0]);
+      expect(seenTx).toMatchObject({ dirty: 0, serverSeq: 0, ...txNone });
+      expect('debtAmountMinor' in seenTx!).toBe(true);
+      expect(await store.db.transactions.get(TX[1])).toMatchObject({ dirty: 1, serverSeq: 0, note: 'плов у Али', ...txNone, ...memory });
+      expect(await store.db.transactions.get(TX[2])).toMatchObject({ dirty: 1, serverSeq: null, ...txNone });
+
+      const seenDebt = await store.db.debts.get(DEBT[0]);
+      expect(seenDebt).toMatchObject({ dirty: 0, serverSeq: 0, ...debtNone });
+      expect('loanFxRate' in seenDebt! && 'loanFxBase' in seenDebt!).toBe(true);
+      expect(await store.db.debts.get(DEBT[1])).toMatchObject({ dirty: 1, serverSeq: 0, note: 'договор', ...debtNone, ...memory });
+      expect(await store.db.debts.get(DEBT[2])).toMatchObject({ dirty: 1, serverSeq: null, ...debtNone });
+
+      const seenRule = await store.db.recurring_rules.get(RULE[0]);
+      expect(seenRule).toMatchObject({ dirty: 0, serverSeq: 0, ...txNone });
+      expect('debtAmountMinor' in seenRule!).toBe(true);
+      expect(await store.db.recurring_rules.get(RULE[1])).toMatchObject({ dirty: 1, serverSeq: 0, note: 'аренда', ...txNone, ...memory });
+      expect(await store.db.recurring_rules.get(RULE[2])).toMatchObject({ dirty: 1, serverSeq: null, ...txNone });
+      expect(await store.sync.hasMergeableEdits()).toBe(true);
+    } finally {
+      store.close();
+    }
+  });
+
+  it('пустая правка старой строки (без ключей новых полей) не помечает её изменённой', async () => {
+    const factory = new IDBFactory();
+    const store = await open(factory);
+    try {
+      await store.db.wallets.add({ ...sync, id: WALLET, name: 'Нал', currency: 'TJS', kind: 'cash', openingBalanceMinor: 5000, color: '#000000', icon: 'x', sortOrder: 0, archivedAt: null, goalMinor: null, goalOn: null, dirty: 0, serverSeq: 2, syncError: null } as never);
+      await store.db.categories.add({ ...sync, id: CAT, name: 'Еда', kind: 'expense', parentId: null, color: '#000000', icon: 'x', sortOrder: 0, archivedAt: null, essential: 0, dirty: 0, serverSeq: 3, syncError: null } as never);
+      // как вкладка со старым кодом: новых полей в строках нет совсем
+      await store.db.transactions.add(tx(TX[0], { dirty: 0, serverSeq: 4 }) as never);
+      await store.db.debts.add(debt(DEBT[0], { dirty: 0, serverSeq: 4 }) as never);
+      await store.db.recurring_rules.add(rule(RULE[0], { dirty: 0, serverSeq: 4 }) as never);
+      expect((await store.db.transactions.get(TX[0]))!.debtAmountMinor).toBeUndefined();
+      expect((await store.transactions.update(TX[0], { note: 'плов' })).dirty).toBe(0);
+      expect((await store.debts.update(DEBT[0], { note: '' })).dirty).toBe(0);
+      expect((await store.recurring.update(RULE[0], { note: '' })).dirty).toBe(0);
+    } finally {
+      store.close();
+    }
+  });
+});
+
 /**
  * Страж. Версия приложения, ещё не знающая новой колонки, получает строки без неё (select('*') + отбор по TABLE_SPECS) и
  * запоминает их серверную версию и курсор. После обновления строка выглядит «без значения», с сервера она больше не придёт,
@@ -824,7 +932,7 @@ describe('обновление базы с версии 11 до 12: раскла
  * в src/db/database.ts). Поэтому колонка в TABLE_SPECS добавляется ВМЕСТЕ с версией базы, которая заново забирает её таблицу.
  */
 describe('новая колонка договора требует версии базы, которая заново забирает таблицу', () => {
-  /** Поля договора по таблицам; последние сбросы курсоров — версия 6 (кошельки, настройки, операции), версии 7 и 8 (долги), версия 9 (категории, долги), версия 11 (категории), версия 12 (настройки). */
+  /** Поля договора по таблицам; последние сбросы курсоров — версия 6 (кошельки, настройки, операции), версии 7 и 8 (долги), версия 9 (категории, долги), версия 11 (категории), версия 12 (настройки), версия 13 (операции, долги, регулярные платежи). */
   const SNAPSHOT: Record<SyncTableName, string[]> = {
     settings: ['id', 'createdAt', 'clientUpdatedAt', 'deviceId', 'deletedAt', 'baseCurrency', 'locale', 'weekStartsOn', 'defaultWalletId', 'weather', 'home'],
     wallets: [
@@ -835,16 +943,16 @@ describe('новая колонка договора требует версии
     transactions: [
       'id', 'createdAt', 'clientUpdatedAt', 'deviceId', 'deletedAt', 'kind', 'walletId', 'toWalletId', 'amountMinor', 'toAmountMinor',
       'categoryId', 'occurredOn', 'note', 'baseCurrency', 'baseAmountMinor', 'fxRate', 'fxSource', 'debtId', 'recurringRuleId',
-      'foreignCurrency', 'foreignAmountMinor',
+      'foreignCurrency', 'foreignAmountMinor', 'debtAmountMinor',
     ],
     debts: [
       'id', 'createdAt', 'clientUpdatedAt', 'deviceId', 'deletedAt', 'direction', 'counterparty', 'principalMinor', 'interestMinor',
-      'interestRateBp', 'termMonths', 'mergedIntoId', 'category', 'currency', 'openedOn', 'dueOn', 'note', 'closedAt', 'archivedAt',
+      'interestRateBp', 'termMonths', 'mergedIntoId', 'category', 'currency', 'loanFxRate', 'loanFxBase', 'openedOn', 'dueOn', 'note', 'closedAt', 'archivedAt',
     ],
     budgets: ['id', 'createdAt', 'clientUpdatedAt', 'deviceId', 'deletedAt', 'categoryId', 'amountMinor', 'currency', 'period', 'archivedAt'],
     recurring_rules: [
       'id', 'createdAt', 'clientUpdatedAt', 'deviceId', 'deletedAt', 'kind', 'walletId', 'toWalletId', 'amountMinor', 'toAmountMinor',
-      'categoryId', 'debtId', 'note', 'frequency', 'intervalN', 'startOn', 'endOn', 'autoPost', 'archivedAt',
+      'categoryId', 'debtId', 'debtAmountMinor', 'note', 'frequency', 'intervalN', 'startOn', 'endOn', 'autoPost', 'archivedAt',
     ],
     shopping_items: [
       'id', 'createdAt', 'clientUpdatedAt', 'deviceId', 'deletedAt', 'name', 'qtyMilli', 'unit', 'priceMinor', 'checkedAt', 'purchasedAt',
