@@ -13,7 +13,8 @@ import { annuityPlan, formatRateBp } from '@/domain/interest';
 import { formatMinor } from '@/domain/money';
 import type { CurrencyCode, Debt, DebtDirection, LocalRow, Minor } from '@/domain/types';
 import { endSentence } from '@/features/transactions/txDisplay';
-import { NOTE_MAX } from '@/features/transactions/txForm';
+import { formatRate, NOTE_MAX, parseRateText } from '@/features/transactions/txForm';
+import { useRates } from '@/rates/hooks';
 import { addDays, todayLocal } from '@/lib/dates';
 import { freshPlanIds, saveDebtEdit, saveNewDebt, saveTopUp } from './debtActions';
 import { debtEntryLines, entryEditText } from './debtEditMoney';
@@ -111,6 +112,10 @@ export function DebtSheet({ debt, paidMinor = 0, defaultDirection = 'lent', base
   const [walletPick, setWalletPick] = useState<string | null>(null);
   const [walletError, setWalletError] = useState<string | null>(null);
   const [rateError, setRateError] = useState<string | null>(null);
+  // Курс займа (для справочной курсовой разницы): null — человек поле не трогал, показываем подсказку (у нового долга — текущий курс)
+  const { getRate } = useRates();
+  const [loanText, setLoanText] = useState<string | null>(null);
+  const [loanError, setLoanError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [joinId, setJoinId] = useState<string | null>(null);
   const [declinedKey, setDeclinedKey] = useState<string | null>(null);
@@ -170,6 +175,21 @@ export function DebtSheet({ debt, paidMinor = 0, defaultDirection = 'lent', base
   const moneyOn = (!editing || newEntry) && wanted && candidates.length > 0 && walletId !== null;
   const wallet = candidates.find((w) => w.id === walletId);
   const fx = useWalletFx(moneyOn ? wallet?.currency : undefined, base);
+  // Поле курса займа — у долга не в основной валюте, который записан «на бумаге» (у выдачи деньгами свой курс в снимке операции) или правится
+  const loanVisible = form.currency !== base && !joined && (editing || !moneyOn);
+  const sameCurrencyAsOrig = orig !== null && form.currency === orig.currency;
+  const loanSuggested =
+    editing
+      ? sameCurrencyAsOrig && orig.loanFxRate != null && orig.loanFxBase === base
+        ? formatRate(orig.loanFxRate)
+        : ''
+      : form.currency !== base
+        ? (() => {
+            const r = getRate(form.currency, base);
+            return r ? formatRate(r.rate) : '';
+          })()
+        : '';
+  const loanShown = loanText ?? loanSuggested;
 
   if (wallets === undefined || settings === undefined || pop === undefined) return null;
 
@@ -207,7 +227,13 @@ export function DebtSheet({ debt, paidMinor = 0, defaultDirection = 'lent', base
     const { errors: found, value } = validateDebtForm(form);
     setWalletError(null);
     setRateError(null);
+    setLoanError(null);
     if (!value) return setErrors(found);
+    let loanRate: number | null = null;
+    if (loanVisible && loanShown.trim() !== '') {
+      loanRate = parseRateText(loanShown);
+      if (loanRate === null) return setLoanError('Курс — число больше нуля, например 10,9');
+    }
     let resolved: ReturnType<typeof fx.resolve> | null = null;
     if (moneyOn) {
       resolved = fx.resolve();
@@ -250,6 +276,7 @@ export function DebtSheet({ debt, paidMinor = 0, defaultDirection = 'lent', base
             interestRateBp: value.interestRateBp,
             termMonths: value.termMonths,
             currency: form.currency,
+            ...(loanRate !== null ? { loanFxRate: loanRate, loanFxBase: base } : {}),
             openedOn: value.openedOn,
             dueOn: value.dueOn,
             note: value.note,
@@ -277,6 +304,10 @@ export function DebtSheet({ debt, paidMinor = 0, defaultDirection = 'lent', base
         if (value.category !== normalizeDebtCategory(orig.category ?? '')) patch.category = value.category;
         if (!locked && form.direction !== orig.direction) patch.direction = form.direction;
         if (!locked && form.currency !== orig.currency) patch.currency = form.currency;
+        if (loanVisible && loanText !== null && loanText !== loanSuggested) {
+          patch.loanFxRate = loanRate;
+          patch.loanFxBase = loanRate !== null ? base : null;
+        }
         const res = await saveDebtEdit(store, {
           debtId: orig.id,
           patch,
@@ -441,6 +472,22 @@ export function DebtSheet({ debt, paidMinor = 0, defaultDirection = 'lent', base
             </p>
           )}
         </div>
+
+        {loanVisible && (
+          <TextInput
+            label={`Курс на момент займа, ${currencyInfo(base).symbol} за 1 ${currencyInfo(form.currency).symbol}`}
+            hint="Необязательно: нужен только для справочной курсовой разницы при погашении"
+            value={loanShown}
+            onChange={(e) => {
+              setLoanText(e.target.value);
+              setLoanError(null);
+            }}
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="Например, 10,9"
+            error={loanError}
+          />
+        )}
 
         {!joined && (
           <DebtInterestSection

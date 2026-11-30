@@ -15,6 +15,7 @@ import type { LocalRow, RecurringRule } from '@/domain/types';
 import { formatMinor } from '@/domain/money';
 import { RuleSheet } from '@/features/recurring/RuleSheet';
 import { useRecurringLookups } from '@/features/recurring/useRecurringData';
+import { loanRateOf, paymentFxDiff } from '@/domain/debtFx';
 import { humanError, toastWithUndo, UNDO_MS } from '@/features/transactions/txActions';
 import { endSentence } from '@/features/transactions/txDisplay';
 import { useToday } from '@/recurring/useToday';
@@ -294,7 +295,7 @@ export default function DebtDetailPage() {
           Это один из долгов объединения. Здесь только он сам: свои проценты, срок, даты и платежи.
         </Callout>
       )}
-      <DebtSummaryCard debt={debt} state={state} today={today} />
+      <DebtSummaryCard debt={debt} state={state} today={today} fx />
       {!archived && !closed && state.settled && (
         <Callout
           tone="success"
@@ -345,6 +346,7 @@ export default function DebtDetailPage() {
         readOnly={archived}
         onDelete={setDeleting}
         onOpen={openTx}
+        fxDiffOf={(p) => paymentFxDiff({ direction: debt.direction, debtCurrency: debt.currency, payment: p, loan: loanRateOf(debt, state.entries) })}
       />
 
       <DeleteDebtDialog

@@ -178,6 +178,14 @@ export function savePayment(store: Store, p: PaymentPlan): Promise<LocalRow<Tran
   );
 }
 
+/**
+ * Курс займа долга (для справочной курсовой разницы): единиц `base` за 1 единицу валюты долга. null — убрать курс.
+ * На остаток и кошельки не влияет.
+ */
+export function saveDebtLoanRate(store: Store, debtId: UUID, loan: { rate: number; base: CurrencyCode } | null): Promise<LocalRow<Debt>> {
+  return store.debts.update(debtId, { loanFxRate: loan?.rate ?? null, loanFxBase: loan?.base ?? null });
+}
+
 export interface TopUpPlan {
   debtId: UUID;
   direction: DebtDirection;

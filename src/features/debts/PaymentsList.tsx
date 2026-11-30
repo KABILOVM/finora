@@ -41,10 +41,12 @@ export interface PaymentsListProps {
   onDelete: (payment: DebtPayment) => void;
   /** Открыть операцию платежа (правка даты, суммы, заметки). */
   onOpen?: (txId: UUID) => void;
+  /** Курсовая разница платежа в базовой валюте (справка); null — не показывать. */
+  fxDiffOf?: (payment: DebtPayment) => { baseCurrency: CurrencyCode; diffMinor: number } | null;
 }
 
 /** Платежи по долгу: дата, кошелёк, заметка, сумма; строка открывает операцию, кнопка «Удалить» — мягкое удаление с подтверждением и «Отменить». */
-export function PaymentsList({ payments, currency, txs, wallets, today, readOnly = false, onDelete, onOpen }: PaymentsListProps) {
+export function PaymentsList({ payments, currency, txs, wallets, today, readOnly = false, onDelete, onOpen, fxDiffOf }: PaymentsListProps) {
   const rows = [...payments].reverse();
   return (
     <section aria-labelledby="debt-payments-title">
@@ -64,12 +66,18 @@ export function PaymentsList({ payments, currency, txs, wallets, today, readOnly
               const note = tx?.note.trim() ?? '';
               const sub = [wallet?.name ?? MISSING_WALLET, walletAmountNote(p, currency), note].filter((x) => x !== '').join(' · ');
               const label = `${ruDateShort(p.occurredOn)} на ${formatMinor(p.amountMinor, currency)}`;
+              const diff = fxDiffOf?.(p) ?? null;
               return (
                 <li key={p.txId} className="flex items-center pr-2">
                   <Row label="Открыть платёж" onOpen={onOpen ? () => onOpen(p.txId) : undefined} className="pl-4">
                     <div className="min-w-0 flex-1 py-2">
                       <p className="font-medium">{formatDayLabel(p.occurredOn, today)}</p>
                       <p className="truncate text-sm text-muted">{sub}</p>
+                      {diff !== null && diff.diffMinor !== 0 && (
+                        <p className="truncate text-xs text-muted" data-testid="payment-fx-diff">
+                          курсовая разница <MoneyText minor={diff.diffMinor} currency={diff.baseCurrency} sign="always" />
+                        </p>
+                      )}
                     </div>
                     <MoneyText minor={p.amountMinor} currency={currency} tone="none" className="shrink-0 font-semibold" />
                   </Row>

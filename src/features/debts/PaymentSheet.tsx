@@ -13,11 +13,12 @@ import type { CurrencyCode, Debt, IsoDate, LocalRow, Minor } from '@/domain/type
 import { FieldGroup } from '@/features/transactions/FieldGroup';
 import { FxNotice } from '@/features/transactions/FxNotice';
 import { endSentence } from '@/features/transactions/txDisplay';
-import { NOTE_MAX } from '@/features/transactions/txForm';
+import { NOTE_MAX, parseRateText } from '@/features/transactions/txForm';
+import { currencyInfo } from '@/domain/currency';
 import { longDate } from '@/features/budgets/budgetText';
 import { todayLocal } from '@/lib/dates';
 import { daysBetween, relativeText } from '@/recurring/upcoming';
-import { savePayment } from './debtActions';
+import { saveDebtLoanRate, savePayment } from './debtActions';
 import { overpayOf, validatePayment, type PaymentFormErrors } from './debtForm';
 import { DayField } from './DebtDates';
 import { ruDateShort } from './debtText';
@@ -57,7 +58,10 @@ export function PaymentSheet({ debt, state, base, onClose }: PaymentSheetProps) 
   const [date, setDate] = useState<IsoDate>(() => todayLocal());
   const [note, setNote] = useState('');
   const [overpayConfirmed, setOverpayConfirmed] = useState(false);
-  const [errors, setErrors] = useState<PaymentFormErrors & { form?: string; rate?: string; cross?: string }>({});
+  // Курс займа неизвестен (старый долг «на бумаге»): можно ввести его необязательно — тогда покажем курсовую разницу
+  const [loanText, setLoanText] = useState('');
+  const loanMissing = debt.currency !== base && (debt.loanFxRate ?? null) === null && state.issuedMinor < state.principalMinor;
+  const [errors, setErrors] = useState<PaymentFormErrors & { form?: string; rate?: string; cross?: string; loan?: string }>({});
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const txId = useRef(newId());
@@ -111,6 +115,11 @@ export function PaymentSheet({ debt, state, base, onClose }: PaymentSheetProps) 
     if (busy.current) return;
     const v = validatePayment({ amountMinor: amount, walletId, date, note, remainingMinor: remaining, openedOn: debt.openedOn, overpayConfirmed });
     if (!v.ok || amount === null || walletId === null) return setErrors(v.errors);
+    let loanRate: number | null = null;
+    if (loanMissing && loanText.trim() !== '') {
+      loanRate = parseRateText(loanText);
+      if (loanRate === null) return setErrors({ loan: 'Курс — число больше нуля, например 10,9' });
+    }
     const crossResolved = cross ? crossFx.resolve() : null;
     if (crossResolved !== null && !crossResolved.ok) return setErrors({ cross: crossResolved.error });
     if (crossResolved?.ok && crossResolved.debtMinor !== amount) return setErrors({ cross: 'Сумма изменилась: проверьте списание' });
@@ -134,6 +143,14 @@ export function PaymentSheet({ debt, state, base, onClose }: PaymentSheetProps) 
       });
       resolved.remember();
       if (crossResolved?.ok) crossResolved.remember();
+      if (loanRate !== null) {
+        try {
+          await saveDebtLoanRate(store, debt.id, { rate: loanRate, base });
+        } catch (e) {
+          console.error('Курс займа не сохранён (платёж записан):', e);
+          toast.error('Платёж записан, но курс займа не сохранился: его можно ввести в правке долга.');
+        }
+      }
       if (planned !== null && markPlanned) {
         try {
           // повтор безопасен: уже пропущенная дата возвращается как есть
@@ -283,6 +300,22 @@ export function PaymentSheet({ debt, state, base, onClose }: PaymentSheetProps) 
               onRateText={fx.setRateText}
               error={errors.rate}
             />
+
+            {loanMissing && (
+              <TextInput
+                label={`Курс на момент займа, ${currencyInfo(base).symbol} за 1 ${currencyInfo(debt.currency).symbol}`}
+                hint="Необязательно: по нему покажем курсовую разницу"
+                value={loanText}
+                onChange={(e) => {
+                  setLoanText(e.target.value);
+                  clear('loan');
+                }}
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="Например, 10,9"
+                error={errors.loan}
+              />
+            )}
 
             <DayField
               label="Дата платежа"
