@@ -147,7 +147,10 @@ export interface PaymentPlan {
   direction: DebtDirection;
   txId: UUID;
   walletId: UUID;
+  /** В валюте кошелька. */
   amountMinor: Minor;
+  /** В валюте долга — когда кошелёк в другой валюте (платёж в $-долг с сомони-кошелька); при одной валюте не задаётся. */
+  debtAmountMinor?: Minor;
   occurredOn: IsoDate;
   note: string;
   fx?: { rate: number; source: string };
@@ -155,7 +158,8 @@ export interface PaymentPlan {
 
 /**
  * Платёж по долгу: для «мне должны» — доход, для «я должен» — расход, без категории, с debtId.
- * Валюту кошелька проверяет репозиторий (она обязана совпасть с валютой долга). id заранее — двойное нажатие дубля не даст.
+ * Кошелёк может быть и в другой валюте — тогда обязательна сумма в валюте долга (проверяет репозиторий).
+ * id заранее — двойное нажатие дубля не даст.
  */
 export function savePayment(store: Store, p: PaymentPlan): Promise<LocalRow<Transaction>> {
   return store.transactions.create(
@@ -167,6 +171,7 @@ export function savePayment(store: Store, p: PaymentPlan): Promise<LocalRow<Tran
       occurredOn: p.occurredOn,
       note: p.note.trim(),
       debtId: p.debtId,
+      ...(p.debtAmountMinor !== undefined ? { debtAmountMinor: p.debtAmountMinor } : {}),
       ...(p.fx ? { fx: p.fx } : {}),
     },
     { id: p.txId },

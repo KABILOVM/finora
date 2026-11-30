@@ -11,8 +11,9 @@ export interface CrossFxFieldsProps {
   fx: CrossFx;
   /** Ошибка поля «Курс» (например, «Курс — число больше нуля»). */
   error?: string | null;
-  /** Сумма в валюте долга — главное поле экрана: можно показать крупно (по умолчанию мельче). */
   autoFocus?: boolean;
+  /** Сумма в валюте долга уже введена выше на экране (главное поле): показываем только списание и курс. */
+  hideDebtAmount?: boolean;
 }
 
 /** Мельче крупной суммы: это поля внутри формы. */
@@ -23,22 +24,24 @@ const WARN = 'text-sm font-medium text-warning';
  * Три поля платежа с кошелька в другой валюте: сколько погашается в валюте долга, сколько спишется с кошелька и курс. Любое из них
  * можно править: остальные пересчитываются по правилам crossFx.ts (сумма в валюте долга — якорь).
  */
-export function CrossFxFields({ debtCurrency, walletCurrency, fx, error, autoFocus = false }: CrossFxFieldsProps) {
+export function CrossFxFields({ debtCurrency, walletCurrency, fx, error, autoFocus = false, hideDebtAmount = false }: CrossFxFieldsProps) {
   const debtSymbol = currencyInfo(debtCurrency).symbol;
   const walletSymbol = currencyInfo(walletCurrency).symbol;
   return (
     <div className="flex flex-col gap-3" data-testid="cross-fx">
-      <FieldGroup label={`Сумма в ${debtSymbol}`} hint="сколько долга гасится">
-        <AmountInput
-          currency={debtCurrency}
-          value={fx.state.debtMinor}
-          onChange={(minor) => fx.edit({ field: 'debt', minor })}
-          label={`Сумма в ${debtSymbol}`}
-          showKeypad={false}
-          autoFocus={autoFocus}
-          className={SMALL}
-        />
-      </FieldGroup>
+      {!hideDebtAmount && (
+        <FieldGroup label={`Сумма в ${debtSymbol}`} hint="сколько долга гасится">
+          <AmountInput
+            currency={debtCurrency}
+            value={fx.state.debtMinor}
+            onChange={(minor) => fx.edit({ field: 'debt', minor })}
+            label={`Сумма в ${debtSymbol}`}
+            showKeypad={false}
+            autoFocus={autoFocus}
+            className={SMALL}
+          />
+        </FieldGroup>
+      )}
       <FieldGroup label={`Спишется, ${walletSymbol}`} hint="с кошелька">
         <AmountInput
           currency={walletCurrency}

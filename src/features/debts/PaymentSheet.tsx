@@ -22,6 +22,8 @@ import { overpayOf, validatePayment, type PaymentFormErrors } from './debtForm';
 import { DayField } from './DebtDates';
 import { ruDateShort } from './debtText';
 import { rankWallets, usePopularity } from '@/features/transactions/popularity';
+import { CrossFxFields } from './CrossFxFields';
+import { useCrossFx } from './useCrossFx';
 import { useWalletFx } from './useWalletFx';
 
 /** Плановую дату ближе стольких дней вперёд ручной платёж может закрыть («Это плановый платёж»). */
@@ -35,8 +37,10 @@ export interface PaymentSheetProps {
 }
 
 /**
- * Платёж по долгу: кошелёк той же валюты, сумма (по умолчанию — весь остаток), дата, заметка. Больше остатка — только после явного
- * подтверждения «Это переплата». Сам платёж — обычная операция с debtId (для «мне должны» доход, для «я должен» расход).
+ * Платёж по долгу: кошелёк (по умолчанию той же валюты, что долг), сумма в валюте долга (по умолчанию — весь остаток), дата, заметка.
+ * Кошелёк в другой валюте тоже годится: под суммой появляются «Спишется» и «Курс» (сумма долга — якорь, см. crossFx.ts), а платёж
+ * хранит и списание, и сумму в валюте долга. Больше остатка — только после явного подтверждения «Это переплата».
+ * Сам платёж — обычная операция с debtId (для «мне должны» доход, для «я должен» расход).
  * Есть план «Платить частями» и непроведённая плановая дата (просроченная, сегодня или в ближайшие дни) — отметка «Это плановый
  * платёж» (включена) после записи пропускает ближайшую к платежу дату с заметкой PLAN_PAID_NOTE, чтобы план не провёл платёж
  * второй раз, а «Пропущенные» не предлагали его «Вернуть».
@@ -53,7 +57,7 @@ export function PaymentSheet({ debt, state, base, onClose }: PaymentSheetProps) 
   const [date, setDate] = useState<IsoDate>(() => todayLocal());
   const [note, setNote] = useState('');
   const [overpayConfirmed, setOverpayConfirmed] = useState(false);
-  const [errors, setErrors] = useState<PaymentFormErrors & { form?: string; rate?: string }>({});
+  const [errors, setErrors] = useState<PaymentFormErrors & { form?: string; rate?: string; cross?: string }>({});
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const txId = useRef(newId());
@@ -69,16 +73,29 @@ export function PaymentSheet({ debt, state, base, onClose }: PaymentSheetProps) 
   const [markPlanned, setMarkPlanned] = useState(true);
 
   const pop = usePopularity();
-  const candidates = (wallets ?? []).filter((w) => w.currency === debt.currency);
+  const candidates = wallets ?? [];
+  const sameCurrency = candidates.filter((w) => w.currency === debt.currency);
   const defaultWalletId = settings?.defaultWalletId ?? null;
+  // по умолчанию — кошелёк валюты долга (как раньше); нет такого — любой, платёж пересчитается по курсу
   const walletId =
     candidates.find((w) => w.id === walletPick)?.id ??
+    sameCurrency.find((w) => w.id === defaultWalletId)?.id ??
+    sameCurrency[0]?.id ??
     candidates.find((w) => w.id === defaultWalletId)?.id ??
     candidates[0]?.id ??
     null;
   const wallet = candidates.find((w) => w.id === walletId);
+  const cross = wallet !== undefined && wallet.currency !== debt.currency;
   const walletChips = pop ? rankWallets(candidates, pop) : candidates;
   const fx = useWalletFx(wallet?.currency, base);
+  // сумма платежа (в валюте долга) живёт в amount; crossFx держит копию, чтобы пересчитывать списание по курсу
+  const crossFx = useCrossFx(debt.currency, wallet, amount);
+  const changeAmount = (v: Minor | null) => {
+    setAmount(v);
+    crossFx.edit({ field: 'debt', minor: v });
+    setOverpayConfirmed(false);
+    clear('amount', 'overpay', 'form', 'cross');
+  };
 
   if (wallets === undefined || settings === undefined || pop === undefined) return null;
 
@@ -94,6 +111,10 @@ export function PaymentSheet({ debt, state, base, onClose }: PaymentSheetProps) 
     if (busy.current) return;
     const v = validatePayment({ amountMinor: amount, walletId, date, note, remainingMinor: remaining, openedOn: debt.openedOn, overpayConfirmed });
     if (!v.ok || amount === null || walletId === null) return setErrors(v.errors);
+    const crossResolved = cross ? crossFx.resolve() : null;
+    if (crossResolved !== null && !crossResolved.ok) return setErrors({ cross: crossResolved.error });
+    if (crossResolved?.ok && crossResolved.debtMinor !== amount) return setErrors({ cross: 'Сумма изменилась: проверьте списание' });
+    const walletAmount = crossResolved?.ok ? crossResolved.walletMinor : amount;
     const resolved = fx.resolve();
     if (!resolved.ok) return setErrors({ rate: resolved.error });
     setErrors({});
@@ -105,12 +126,14 @@ export function PaymentSheet({ debt, state, base, onClose }: PaymentSheetProps) 
         direction: debt.direction,
         txId: txId.current,
         walletId,
-        amountMinor: amount,
+        amountMinor: walletAmount,
+        ...(crossResolved?.ok ? { debtAmountMinor: amount } : {}),
         occurredOn: date,
         note,
         ...(resolved.fx ? { fx: resolved.fx } : {}),
       });
       resolved.remember();
+      if (crossResolved?.ok) crossResolved.remember();
       if (planned !== null && markPlanned) {
         try {
           // повтор безопасен: уже пропущенная дата возвращается как есть
@@ -168,8 +191,8 @@ export function PaymentSheet({ debt, state, base, onClose }: PaymentSheetProps) 
 
         {candidates.length === 0 ? (
           <p className="rounded-xl bg-surface-2 px-3 py-2 text-sm font-medium text-warning" role="alert">
-            Нет кошелька в валюте {debt.currency}: платёж записывается в кошелёк той же валюты, что и долг. Создайте такой кошелёк на
-            экране «Кошельки».{' '}
+            Нет кошельков: платёж записывается с кошелька (в любой валюте — сумма пересчитается по курсу). Создайте кошелёк на экране
+            «Кошельки».{' '}
             <Link to="/wallets" className="inline-flex min-h-[44px] items-center font-semibold text-brand">
               Открыть кошельки
             </Link>
@@ -183,11 +206,7 @@ export function PaymentSheet({ debt, state, base, onClose }: PaymentSheetProps) 
                 value={amount}
                 error={errors.amount}
                 tone={debt.direction === 'lent' ? 'income' : 'expense'}
-                onChange={(v) => {
-                  setAmount(v);
-                  setOverpayConfirmed(false);
-                  clear('amount', 'overpay', 'form');
-                }}
+                onChange={changeAmount}
               />
               {left !== null && (
                 <p className="text-center text-sm text-muted">После платежа останется {endSentence(formatMinor(left, debt.currency))}</p>
@@ -196,11 +215,7 @@ export function PaymentSheet({ debt, state, base, onClose }: PaymentSheetProps) 
                 <Button
                   variant="ghost"
                   className="self-center"
-                  onClick={() => {
-                    setAmount(remaining);
-                    setOverpayConfirmed(false);
-                    clear('amount', 'overpay', 'form');
-                  }}
+                  onClick={() => changeAmount(remaining)}
                 >
                   Подставить весь остаток
                 </Button>
@@ -258,7 +273,16 @@ export function PaymentSheet({ debt, state, base, onClose }: PaymentSheetProps) 
                 options={walletChips.map((w) => ({ value: w.id, label: w.name, icon: w.icon }))}
               />
             </FieldGroup>
-            <FxNotice fx={fx.view} amountMinor={amount} rateText={fx.rateText} onRateText={fx.setRateText} error={errors.rate} />
+            {cross && wallet && (
+              <CrossFxFields debtCurrency={debt.currency} walletCurrency={wallet.currency} fx={crossFx} error={errors.cross} hideDebtAmount />
+            )}
+            <FxNotice
+              fx={fx.view}
+              amountMinor={cross ? crossFx.state.walletMinor : amount}
+              rateText={fx.rateText}
+              onRateText={fx.setRateText}
+              error={errors.rate}
+            />
 
             <DayField
               label="Дата платежа"

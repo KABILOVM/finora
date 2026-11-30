@@ -199,3 +199,30 @@ describe('savePayment: платёж по долгу', () => {
     expect(st.settled).toBe(true);
   });
 });
+
+describe('savePayment: платёж с кошелька другой валюты', () => {
+  it('сумма в валюте долга сохраняется в операции; остаток долга — в его валюте, остаток кошелька — в валюте кошелька', async () => {
+    const debt = await store.debts.create({ direction: 'borrowed', counterparty: 'Али', principalMinor: 10_000, currency: 'USD', openedOn: '2026-10-01' });
+    const tx = await savePayment(store, {
+      debtId: debt.id,
+      direction: 'borrowed',
+      txId: newId(),
+      walletId: cash,
+      amountMinor: 115_000,
+      debtAmountMinor: 10_000,
+      occurredOn: '2026-10-05',
+      note: '',
+    });
+    expect(tx).toMatchObject({ kind: 'expense', amountMinor: 115_000, debtAmountMinor: 10_000, debtId: debt.id });
+    expect(await balance(cash)).toBe(100_000 - 115_000);
+    const state = computeDebtState(debt, await store.db.transactions.toArray(), await store.db.wallets.toArray());
+    expect(state).toMatchObject({ paidMinor: 10_000, remainingMinor: 0, issues: [] });
+  });
+
+  it('без суммы в валюте долга кошелёк другой валюты по-прежнему не принимается', async () => {
+    const debt = await store.debts.create({ direction: 'borrowed', counterparty: 'Али', principalMinor: 10_000, currency: 'USD', openedOn: '2026-10-01' });
+    await expect(
+      savePayment(store, { debtId: debt.id, direction: 'borrowed', txId: newId(), walletId: cash, amountMinor: 115_000, occurredOn: '2026-10-05', note: '' }),
+    ).rejects.toThrow(/укажите сумму в валюте долга/);
+  });
+});

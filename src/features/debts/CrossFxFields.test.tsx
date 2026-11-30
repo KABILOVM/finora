@@ -28,6 +28,13 @@ describe('CrossFxFields', () => {
     expect(screen.getByRole('textbox', { name: /Курс: сколько ₸ за 1 \$/ })).toBeTruthy();
   });
 
+  it('hideDebtAmount: сумма в валюте долга скрыта, списание и курс на месте', () => {
+    render(<CrossFxFields debtCurrency="USD" walletCurrency="TJS" fx={fx()} hideDebtAmount />);
+    expect(screen.queryByRole('textbox', { name: /Сумма в \$/ })).toBeNull();
+    expect(screen.getByRole('textbox', { name: /Спишется, с\./ })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: /Курс: сколько с\. за 1 \$/ })).toBeTruthy();
+  });
+
   it('курс устарел: предупреждение', () => {
     render(<CrossFxFields debtCurrency="USD" walletCurrency="TJS" fx={fx({ rateStatus: 'stale' })} />);
     expect(screen.getByText(/Курс устарел/)).toBeTruthy();
