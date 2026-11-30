@@ -250,6 +250,10 @@ export function checkConstraints(table: SyncTableName, r: Rec, userId: string): 
       if (foreignCur !== null && !CURRENCY_RE.test(String(foreignCur))) fail('foreign_currency_fmt');
       if (foreignAmount !== null && !inBound(foreignAmount, 1)) fail('foreign_amount');
       if (kind === 'transfer' && foreignCur !== null) fail('foreign_shape');
+      // «сумма в валюте долга» (раздел 22): от 1 до 1e15, только у операции с долгом и не у перевода
+      const debtAmount = r['debt_amount_minor'] ?? null;
+      if (debtAmount !== null && !inBound(debtAmount, 1)) fail('debt_amount_range');
+      if (debtAmount !== null && (r['debt_id'] == null || kind === 'transfer')) fail('debt_amount_link');
       break;
     }
     case 'debts': {
@@ -269,6 +273,12 @@ export function checkConstraints(table: SyncTableName, r: Rec, userId: string): 
       if (charLength(String(r['note'])) > 500) fail('note_len');
       // категория долга (раздел 17 supabase/schema.sql): не длиннее 40 знаков
       if (charLength(String(r['category'])) > 40) fail('category_len');
+      // курс займа (раздел 22): курс и валюта вместе; курс > 0, валюта — три заглавные буквы
+      const loanRate = r['loan_fx_rate'] ?? null;
+      const loanBase = r['loan_fx_base'] ?? null;
+      if ((loanRate === null) !== (loanBase === null)) fail('loan_fx');
+      if (loanRate !== null && !(typeof loanRate === 'number' && loanRate > 0)) fail('loan_fx');
+      if (loanBase !== null && !CURRENCY_RE.test(String(loanBase))) fail('loan_fx');
       break;
     }
     case 'budgets': {
@@ -302,6 +312,10 @@ export function checkConstraints(table: SyncTableName, r: Rec, userId: string): 
       } else if (r['to_wallet_id'] != null || r['to_amount_minor'] != null) {
         fail('plain_shape');
       }
+      // «сумма плана в валюте долга» (раздел 22): от 1 до 1e15, только у платежа по долгу и не у перевода
+      const debtAmount = r['debt_amount_minor'] ?? null;
+      if (debtAmount !== null && !inBound(debtAmount, 1)) fail('debt_amount_range');
+      if (debtAmount !== null && (r['debt_id'] == null || kind === 'transfer')) fail('debt_amount_link');
       break;
     }
     case 'shopping_items': {

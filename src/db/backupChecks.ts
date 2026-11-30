@@ -47,8 +47,11 @@ export function checkPlanRefs(file: BackupFile, st: PlanState, winners: PlanWinn
     const debt = rule.debtId === null ? null : st.debts.get(rule.debtId);
     if (debt === undefined) fail('Резервная копия: регулярный платёж ссылается на несуществующий долг');
     if (!winners.rules.has(rule.id) || rule.deletedAt !== null) continue;
-    if (debt && debt.currency !== wallet.currency) {
+    if (debt && debt.currency !== wallet.currency && rule.debtAmountMinor == null) {
       fail(`Резервная копия: валюта кошелька регулярного платежа не совпадает с валютой долга «${debt.counterparty}»`);
+    }
+    if (debt && debt.currency === wallet.currency && rule.debtAmountMinor != null) {
+      fail(`Резервная копия: у регулярного платежа по долгу «${debt.counterparty}» указана сумма в валюте долга, хотя валюты совпадают`);
     }
     if (toWallet && transferCreatesMoney(wallet.currency, toWallet.currency, rule.amountMinor, rule.toAmountMinor)) {
       fail(`Резервная копия, регулярный платёж: ${TRANSFER_CREATES_MONEY_TEXT}`);
@@ -81,7 +84,10 @@ export function checkDebtPins(
   }
 }
 
-/** Живая операция из файла по долгу — в валюте этого долга (как и в репозитории). */
+/**
+ * Живая операция из файла по долгу — в валюте этого долга или с суммой в валюте долга (как и в репозитории): при разных
+ * валютах кошелька и долга сумма в валюте долга обязательна, при одинаковых — её нет.
+ */
 export function checkDebtCurrencies(
   txs: Index<LocalRow<Transaction>>,
   winners: ReadonlySet<string>,
@@ -92,8 +98,11 @@ export function checkDebtCurrencies(
     if (!winners.has(t.id) || t.deletedAt !== null || t.debtId === null) continue;
     const debt = debts.get(t.debtId);
     const wallet = wallets.get(t.walletId);
-    if (debt && wallet && debt.currency !== wallet.currency) {
+    if (debt && wallet && debt.currency !== wallet.currency && t.debtAmountMinor == null) {
       fail(`Резервная копия, операция от ${t.occurredOn}: валюта кошелька не совпадает с валютой долга «${debt.counterparty}»`);
+    }
+    if (debt && wallet && debt.currency === wallet.currency && t.debtAmountMinor != null) {
+      fail(`Резервная копия, операция от ${t.occurredOn}: указана сумма в валюте долга «${debt.counterparty}», хотя валюты совпадают`);
     }
   }
 }

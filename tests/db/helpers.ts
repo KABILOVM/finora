@@ -79,6 +79,7 @@ export function tx(over: Partial<Transaction> & { id: string }): Transaction {
     recurringRuleId: null,
     foreignCurrency: null,
     foreignAmountMinor: null,
+    debtAmountMinor: null,
     createdAt: '2026-10-05T10:00:00.000Z',
     clientUpdatedAt: '2026-10-05T10:00:00.000Z',
     deviceId: 'device-x-test',

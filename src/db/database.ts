@@ -57,6 +57,9 @@ export function dbNameFor(userId: string): string {
  *    с сервера заново (как в версии 9): прежняя версия получала их, отбрасывая незнакомые колонки daily и daily_limit_minor.
  *  - 12: у настроек раскладка «Главной» (home — без индексов). Старым настройкам null, настройки забираются с сервера заново
  *    (как в версии 6): прежняя версия получала их, отбрасывая незнакомую колонку home.
+ *  - 13: сумма в валюте долга у операций и регулярных платежей (debtAmountMinor) и курс займа у долгов (loanFxRate, loanFxBase) —
+ *    без индексов. Старым строкам null, три таблицы забираются с сервера заново (как в версии 6): прежняя версия получала их,
+ *    отбрасывая незнакомые колонки.
  */
 export class FinoraDB extends Dexie {
   declare settings: EntityTable<LocalRow<Settings>, 'id'>;
@@ -244,6 +247,29 @@ export class FinoraDB extends Dexie {
             if (s['home'] === undefined) s['home'] = null;
             if (typeof s['serverSeq'] === 'number') s['serverSeq'] = 0;
           });
+      });
+    // Кросс-валютное погашение долгов: сумма в валюте долга у операций и регулярных платежей, курс займа у долгов. Тот же порядок, что
+    // в версии 6: прежняя версия получала эти таблицы, отбрасывая незнакомые колонки, и без повторного получения первая же правка
+    // стёрла бы значения на сервере.
+    this.version(13)
+      .stores({})
+      .upgrade(async (tx) => {
+        const fill: Record<string, Record<string, null>> = {
+          transactions: { debtAmountMinor: null },
+          recurring_rules: { debtAmountMinor: null },
+          debts: { loanFxRate: null, loanFxBase: null },
+        };
+        for (const [table, defaults] of Object.entries(fill)) {
+          await tx.table('meta').bulkDelete([cursorKey(table as SyncTableName)]);
+          await tx.table('meta').bulkPut([{ key: resyncKey(table as SyncTableName), value: true }]);
+          await tx
+            .table(table)
+            .toCollection()
+            .modify((row: Record<string, unknown>) => {
+              for (const [k, v] of Object.entries(defaults)) if (row[k] === undefined) row[k] = v;
+              if (typeof row['serverSeq'] === 'number') row['serverSeq'] = 0;
+            });
+        }
       });
   }
 

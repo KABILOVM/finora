@@ -354,6 +354,11 @@ export interface TxFields {
   /** «Сумма в валюте» (оплата картой в другой валюте): оба поля вместе или оба пусты; у перевода их нет. */
   foreignCurrency: CurrencyCode | null;
   foreignAmountMinor: Minor | null;
+  /**
+   * Сумма в валюте ДОЛГА (платёж в USD-долг с сомони-кошелька): только у операции с долгом. Что она нужна именно при разных валютах
+   * кошелька и долга (и не нужна при одинаковых), проверяет checkDebtLink — для этого нужна база.
+   */
+  debtAmountMinor: Minor | null;
 }
 
 /**
@@ -380,6 +385,9 @@ export function parseTxFields(raw: Record<string, unknown>, opts: { requireToAmo
   const foreignAmountMinor =
     foreignAmountRaw === null || foreignAmountRaw === undefined ? null : reqPositiveMinor(foreignAmountRaw, 'Сумма в валюте');
   if ((foreignCurrency === null) !== (foreignAmountMinor === null)) fail('Сумма в валюте: укажите и валюту, и сумму');
+  const debtAmountRaw = raw['debtAmountMinor'];
+  const debtAmountMinor = debtAmountRaw === null || debtAmountRaw === undefined ? null : reqPositiveMinor(debtAmountRaw, 'Сумма в валюте долга');
+  if (debtAmountMinor !== null && debtId === null) fail('Сумма в валюте долга бывает только у операции по долгу');
 
   if (kind === 'transfer') {
     if (toWalletId === null) fail('Перевод: укажите кошелёк зачисления');
@@ -392,7 +400,7 @@ export function parseTxFields(raw: Record<string, unknown>, opts: { requireToAmo
     if (toWalletId !== null) fail('Кошелёк зачисления бывает только у перевода');
     if (toAmountMinor !== null) fail('Сумма зачисления бывает только у перевода');
   }
-  return { kind, walletId, toWalletId, amountMinor, toAmountMinor, categoryId, occurredOn, note, debtId, recurringRuleId, foreignCurrency, foreignAmountMinor };
+  return { kind, walletId, toWalletId, amountMinor, toAmountMinor, categoryId, occurredOn, note, debtId, recurringRuleId, foreignCurrency, foreignAmountMinor, debtAmountMinor };
 }
 
 /**

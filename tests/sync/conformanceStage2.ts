@@ -87,6 +87,20 @@ export function runStage2Conformance(getHarness: () => ServerHarness): void {
         ['операция: отрицательная сумма в валюте', 'transactions', () => tx({ foreignCurrency: 'AED', foreignAmountMinor: -1 })],
         ['операция: сумма в валюте больше допустимой', 'transactions', () => tx({ foreignCurrency: 'AED', foreignAmountMinor: 1_000_000_000_000_001 })],
         ['перевод с суммой в валюте', 'transactions', () => tx({ kind: 'transfer', toWalletId: ctx.w2.id, foreignCurrency: 'AED', foreignAmountMinor: 5000 })],
+        // «сумма в валюте долга» у операций и регулярных платежей, курс займа у долгов (раздел 22 схемы)
+        ['операция: сумма в валюте долга без долга', 'transactions', () => tx({ debtAmountMinor: 5 })],
+        ['операция: сумма в валюте долга 0', 'transactions', () => tx({ debtId: ctx.debtId, debtAmountMinor: 0 })],
+        ['операция: отрицательная сумма в валюте долга', 'transactions', () => tx({ debtId: ctx.debtId, debtAmountMinor: -1 })],
+        ['операция: сумма в валюте долга больше допустимой', 'transactions', () => tx({ debtId: ctx.debtId, debtAmountMinor: 1_000_000_000_000_001 })],
+        ['перевод с суммой в валюте долга', 'transactions', () => tx({ kind: 'transfer', toWalletId: ctx.w2.id, debtAmountMinor: 5 })],
+        ['платёж: сумма в валюте долга без долга', 'recurring_rules', () => rul({ debtAmountMinor: 5 })],
+        ['платёж: сумма в валюте долга 0', 'recurring_rules', () => rul({ debtId: ctx.debtId, debtAmountMinor: 0 })],
+        ['платёж: сумма в валюте долга больше допустимой', 'recurring_rules', () => rul({ debtId: ctx.debtId, debtAmountMinor: 1_000_000_000_000_001 })],
+        ['долг: курс займа без валюты курса', 'debts', () => deb({ loanFxRate: 11, loanFxBase: null })],
+        ['долг: валюта курса займа без курса', 'debts', () => deb({ loanFxRate: null, loanFxBase: 'TJS' })],
+        ['долг: курс займа 0', 'debts', () => deb({ loanFxRate: 0, loanFxBase: 'TJS' })],
+        ['долг: отрицательный курс займа', 'debts', () => deb({ loanFxRate: -1, loanFxBase: 'TJS' })],
+        ['долг: валюта курса займа строчными буквами', 'debts', () => deb({ loanFxRate: 11, loanFxBase: 'tjs' })],
         // долги
         ['долг: пустой контрагент', 'debts', () => deb({ counterparty: '' })],
         ['долг: контрагент длиннее 80 символов', 'debts', () => deb({ counterparty: 'я'.repeat(81) })],
@@ -365,5 +379,42 @@ export function runStage2Conformance(getHarness: () => ServerHarness): void {
         foreign_amount_minor: 1,
         note: 'правка со старого приложения',
       });
+    });
+
+    it('18. сумма в валюте долга и курс займа: границы принимаются и приходят обратно; старое приложение (без колонок) их не затирает', async () => {
+      const { t } = fresh();
+      const t0 = h.now().getTime();
+      const sync = { createdAt: iso(t0 - HOUR), clientUpdatedAt: iso(t0 - HOUR), deviceId: 'device-a' };
+      const w = makeWallet({ ...sync });
+      await t.push('wallets', [toWire('wallets', w)]);
+      const MAX = 1_000_000_000_000_000;
+      const plainDebt = makeDebt({ ...sync, direction: 'borrowed', currency: 'USD' });
+      const ratedDebt = makeDebt({ ...sync, direction: 'borrowed', currency: 'USD', loanFxRate: 11.2, loanFxBase: 'TJS' });
+      await t.push('debts', [plainDebt, ratedDebt].map((e) => toWire('debts', e)));
+      const plain = makeTransaction({ ...sync, walletId: w.id });
+      const small = makeTransaction({ ...sync, walletId: w.id, debtId: plainDebt.id, debtAmountMinor: 1 });
+      const big = makeTransaction({ ...sync, walletId: w.id, debtId: ratedDebt.id, debtAmountMinor: MAX });
+      const rule = makeRecurringRule({ ...sync, walletId: w.id, debtId: plainDebt.id, debtAmountMinor: 10_000 });
+      await t.push('transactions', [plain, small, big].map((e) => toWire('transactions', e)));
+      await t.push('recurring_rules', [toWire('recurring_rules', rule)]);
+      const gotTx = new Map((await pullAll(t, 'transactions')).map((r) => [r.id as string, fromWire('transactions', r).entity]));
+      for (const e of [plain, small, big]) expect(gotTx.get(e.id), e.id).toEqual(e);
+      const gotDebts = new Map((await pullAll(t, 'debts')).map((r) => [r.id as string, fromWire('debts', r).entity]));
+      for (const e of [plainDebt, ratedDebt]) expect(gotDebts.get(e.id), e.id).toEqual(e);
+      const gotRules = new Map((await pullAll(t, 'recurring_rules')).map((r) => [r.id as string, fromWire('recurring_rules', r).entity]));
+      expect(gotRules.get(rule.id)).toEqual(rule);
+
+      // старое приложение правит заметки и колонок не присылает: значения остаются
+      const { debt_amount_minor: _a, ...oldTx } = toWire('transactions', { ...small, note: 'правка со старого приложения', clientUpdatedAt: iso(t0 - HOUR + 10), deviceId: 'device-old' });
+      const { loan_fx_rate: _r, loan_fx_base: _b, ...oldDebt } = toWire('debts', { ...ratedDebt, note: 'правка со старого приложения', clientUpdatedAt: iso(t0 - HOUR + 10), deviceId: 'device-old' });
+      const { debt_amount_minor: _c, ...oldRule } = toWire('recurring_rules', { ...rule, note: 'правка со старого приложения', clientUpdatedAt: iso(t0 - HOUR + 10), deviceId: 'device-old' });
+      void _a; void _r; void _b; void _c;
+      await t.push('transactions', [oldTx]);
+      await t.push('debts', [oldDebt]);
+      await t.push('recurring_rules', [oldRule]);
+      expect(must(await find(t, 'transactions', small.id), 'операция')).toMatchObject({ debt_amount_minor: 1, note: 'правка со старого приложения' });
+      expect(must(await find(t, 'debts', ratedDebt.id), 'долг')).toMatchObject({ loan_fx_base: 'TJS', note: 'правка со старого приложения' });
+      expect(Number(must(await find(t, 'debts', ratedDebt.id), 'долг')['loan_fx_rate'])).toBe(11.2);
+      expect(must(await find(t, 'recurring_rules', rule.id), 'платёж')).toMatchObject({ debt_amount_minor: 10_000, note: 'правка со старого приложения' });
     });
 }

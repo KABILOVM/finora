@@ -110,7 +110,7 @@ const stamps = (offsetMs = -HOUR) => {
 
 /** Строка в виде, понятном схеме этапа 1: без колонок, которых там ещё нет. */
 const asStage1 = (table: SyncTableName, row: Record<string, unknown>): Record<string, unknown> => {
-  const { debt_id: _d, recurring_rule_id: _r, foreign_currency: _fc, foreign_amount_minor: _fa, ...rest } = row; // «сумма в валюте» — ещё позже (раздел 19 схемы)
+  const { debt_id: _d, recurring_rule_id: _r, foreign_currency: _fc, foreign_amount_minor: _fa, debt_amount_minor: _da, ...rest } = row; // «сумма в валюте» (раздел 19) и «сумма в валюте долга» (раздел 22) — ещё позже
   const { goal_minor: _gm, goal_on: _go, ...withoutGoal } = row;
   const { weather: _w, home: _h, ...withoutWeather } = row;
   const { essential: _e, daily: _dl, daily_limit_minor: _dlm, ...withoutLate } = row;
@@ -157,7 +157,7 @@ describe('схема: обновление с этапа 1 на этап 2 по�
       const expected = before[t]!.map((r) => ({
         ...r,
         base_seq: null,
-        ...(t === 'transactions' ? { debt_id: null, recurring_rule_id: null, foreign_currency: null, foreign_amount_minor: null } : {}),
+        ...(t === 'transactions' ? { debt_id: null, recurring_rule_id: null, foreign_currency: null, foreign_amount_minor: null, debt_amount_minor: null } : {}),
         ...(t === 'wallets' ? { goal_minor: null, goal_on: null } : {}),
         ...(t === 'settings' ? { weather: null, home: null } : {}),
         // существующие категории получают «не обязательная» и «не ежедневная» (0) и пустой дневной лимит, а не пустое значение

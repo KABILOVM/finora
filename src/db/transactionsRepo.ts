@@ -67,6 +67,12 @@ export interface TransactionInput {
    */
   foreignCurrency?: CurrencyCode | null;
   foreignAmountMinor?: Minor | null;
+  /**
+   * Сумма в валюте ДОЛГА: у платежа/выдачи по долгу с кошелька другой валюты (списано 1150 с. — amountMinor, погашено 100 $ — это
+   * поле). Обязательна, если валюта кошелька ≠ валюте долга, и запрещена, если совпадает или долга нет. Остаток долга считается
+   * по ней, остаток кошелька — по amountMinor. При смене кошелька на кошелёк в валюте долга и при отвязке от долга очищается сама.
+   */
+  debtAmountMinor?: Minor | null;
 }
 
 export type TransactionPatch = Partial<TransactionInput>;
@@ -154,6 +160,7 @@ const KEYS = [
   'recurringRuleId',
   'foreignCurrency',
   'foreignAmountMinor',
+  'debtAmountMinor',
 ] as const;
 
 const COMPARED: readonly (keyof Transaction)[] = [
@@ -172,6 +179,7 @@ const COMPARED: readonly (keyof Transaction)[] = [
   'debtId',
   'foreignCurrency',
   'foreignAmountMinor',
+  'debtAmountMinor',
 ];
 
 function fieldsOf(t: Transaction): Record<string, unknown> {
@@ -189,6 +197,7 @@ function fieldsOf(t: Transaction): Record<string, unknown> {
     // строки, записанные до появления «суммы в валюте», хранят undefined: без ?? null правка стёрла бы или пометила изменённым
     foreignCurrency: t.foreignCurrency ?? null,
     foreignAmountMinor: t.foreignAmountMinor ?? null,
+    debtAmountMinor: t.debtAmountMinor ?? null,
   };
 }
 
@@ -370,6 +379,8 @@ export function createTransactionsRepo(ctx: RepoContext): TransactionsRepo {
       toAmountMinor,
       categoryId: rule.categoryId,
       debtId: rule.debtId,
+      // сумма в валюте долга — из плана; названная вручную сумма платежа с ней не согласуется (её задаёт форма проведения)
+      debtAmountMinor: over.amountMinor !== undefined ? null : rule.debtAmountMinor ?? null,
       note: over.note ?? rule.note,
       occurredOn: date,
       recurringRuleId: rule.id,
@@ -500,6 +511,10 @@ export function createTransactionsRepo(ctx: RepoContext): TransactionsRepo {
 
         const merged: Record<string, unknown> = { ...fieldsOf(cur) };
         for (const [k, v] of Object.entries(clean)) if (k !== 'fx') merged[k] = v;
+        // без долга суммы в валюте долга не бывает: отвязка (и перевод, сбрасывающий долг) очищает её, если не передали явно
+        if (merged['debtId'] === null || merged['debtId'] === undefined) {
+          if (clean.debtAmountMinor === undefined || clean.debtAmountMinor === null) merged['debtAmountMinor'] = null;
+        }
         if (clean.kind !== undefined && clean.kind !== cur.kind) {
           // поля, которых у нового вида быть не может, сбрасываются сами (если их не передали явно)
           if (clean.kind === 'transfer') {
@@ -512,7 +527,7 @@ export function createTransactionsRepo(ctx: RepoContext): TransactionsRepo {
             merged['toAmountMinor'] = clean.toAmountMinor ?? null;
           }
         }
-        const fields = parseTxFields(merged);
+        let fields = parseTxFields(merged);
         if (fields.recurringRuleId !== (cur.recurringRuleId ?? null)) {
           throw new ValidationError('Связь операции с регулярным платежом менять нельзя');
         }
@@ -529,7 +544,13 @@ export function createTransactionsRepo(ctx: RepoContext): TransactionsRepo {
         checkForeign(fields, wallet);
         const walletChanged = fields.walletId !== cur.walletId;
         const kindChanged = fields.kind !== cur.kind;
-        if (fields.debtId !== null && (fields.debtId !== (cur.debtId ?? null) || walletChanged || kindChanged)) {
+        if (fields.debtId !== null && walletChanged && clean.debtAmountMinor === undefined && fields.debtAmountMinor !== null) {
+          // кошелёк сменили на кошелёк в валюте долга — сумма в валюте долга больше не нужна и очищается сама
+          const debt = await db.debts.get(fields.debtId);
+          if (debt && debt.currency === wallet.currency) fields = { ...fields, debtAmountMinor: null };
+        }
+        const debtAmountChanged = fields.debtAmountMinor !== (cur.debtAmountMinor ?? null);
+        if (fields.debtId !== null && (fields.debtId !== (cur.debtId ?? null) || walletChanged || kindChanged || debtAmountChanged)) {
           await checkDebtLink(ctx, fields, wallet, { debtId: cur.debtId ?? null });
         }
         const explicitTo = clean.toAmountMinor !== undefined && clean.toAmountMinor !== null;

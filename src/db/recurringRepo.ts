@@ -14,8 +14,13 @@ export interface RecurringInput {
   /** Перевод между разными валютами: обязательна. В одной валюте не задана — равна сумме списания (без комиссии). */
   toAmountMinor?: Minor | null;
   categoryId?: UUID | null;
-  /** Платёж по долгу (только расход/доход; валюта кошелька = валюте долга). */
+  /** Платёж по долгу (только расход/доход). */
   debtId?: UUID | null;
+  /**
+   * Сумма плана в валюте ДОЛГА — когда кошелёк в другой валюте (платить $100 в месяц с сомони-кошелька): списание считается по
+   * курсу на дату каждого платежа, amountMinor тогда — оценка при создании. Обязательна при разных валютах, запрещена при одинаковых.
+   */
+  debtAmountMinor?: Minor | null;
   note?: string;
   frequency: Frequency;
   /** Каждые N периодов, 1…1000. По умолчанию 1. */
@@ -44,6 +49,7 @@ const INPUT_KEYS = [
   'toAmountMinor',
   'categoryId',
   'debtId',
+  'debtAmountMinor',
   'note',
   'frequency',
   'intervalN',
@@ -60,6 +66,7 @@ const DATA_KEYS: readonly (keyof RuleData)[] = [
   'toAmountMinor',
   'categoryId',
   'debtId',
+  'debtAmountMinor',
   'note',
   'frequency',
   'intervalN',
@@ -77,6 +84,7 @@ const dataOf = (r: RecurringRule): RuleData => ({
   toAmountMinor: r.toAmountMinor,
   categoryId: r.categoryId,
   debtId: r.debtId,
+  debtAmountMinor: r.debtAmountMinor ?? null,
   note: r.note,
   frequency: r.frequency,
   intervalN: r.intervalN,
@@ -162,6 +170,8 @@ export function createRecurringRepo(ctx: RepoContext): RecurringRepo {
         id,
         (cur) => {
           const merged: Record<string, unknown> = { ...dataOf(cur), ...clean };
+          // без долга суммы в валюте долга не бывает: снятая связь очищает её, если не передали явно
+          if (merged['debtId'] === null && (clean.debtAmountMinor === undefined || clean.debtAmountMinor === null)) merged['debtAmountMinor'] = null;
           if (clean.kind !== undefined && clean.kind !== cur.kind) {
             // поля, которых у нового вида быть не может, сбрасываются сами (если их не передали явно)
             if (clean.kind === 'transfer') {

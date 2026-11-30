@@ -1,4 +1,5 @@
 import { DEBT_CATEGORY_MAX } from '@/domain/debtCategory';
+import { FX_RATE_DECIMALS } from '@/domain/money';
 import { RATE_BP_MAX, RATE_BP_MIN, TERM_MONTHS_MAX, TERM_MONTHS_MIN } from '@/domain/interest';
 import { NAME_MAX as SHOPPING_NAME_MAX, QTY_MAX, QTY_MIN, SHOPPING_UNITS } from '@/domain/shopping';
 import type { CurrencyCode, DebtDirection, Frequency, IsoDate, IsoDateTime, Minor, ShoppingUnit, TxKind, UUID } from '@/domain/types';
@@ -69,11 +70,31 @@ export interface DebtData {
   /** Категория долга: короткий свободный текст, '' — без категории (domain/debtCategory.ts). */
   category: string;
   currency: CurrencyCode;
+  /** Курс займа (единиц loanFxBase за 1 единицу валюты долга) — для справочной курсовой разницы; оба поля вместе или оба null. */
+  loanFxRate: number | null;
+  loanFxBase: CurrencyCode | null;
   openedOn: IsoDate;
   dueOn: IsoDate | null;
   note: string;
   closedAt: IsoDateTime | null;
   archivedAt: IsoDateTime | null;
+}
+
+/** Верхняя граница курса займа: колонка loan_fx_rate — numeric(20,10), как fx_rate у операции. */
+const LOAN_FX_RATE_MAX = 1e9;
+
+/** Курс займа и его базовая валюта: нет полей (копии и устройства до курса займа) — курса нет; иначе оба, курс > 0 с точностью базы. */
+function parseLoanFx(rawRate: unknown, rawBase: unknown): { loanFxRate: number | null; loanFxBase: CurrencyCode | null } {
+  const noRate = rawRate === null || rawRate === undefined;
+  const noBase = rawBase === null || rawBase === undefined;
+  if (noRate !== noBase) fail('Курс займа: укажите и курс, и валюту');
+  if (noRate) return { loanFxRate: null, loanFxBase: null };
+  if (typeof rawRate !== 'number' || !Number.isFinite(rawRate) || rawRate <= 0 || rawRate > LOAN_FX_RATE_MAX) {
+    fail(`Курс займа: число больше нуля и не больше ${LOAN_FX_RATE_MAX}`);
+  }
+  const loanFxRate = Number((rawRate as number).toFixed(FX_RATE_DECIMALS)); // как в базе: numeric(20,10)
+  if (!(loanFxRate > 0)) fail('Курс займа слишком мал для хранения');
+  return { loanFxRate, loanFxBase: reqCurrency(rawBase, 'Валюта курса займа') };
 }
 
 /**
@@ -112,6 +133,7 @@ export function parseDebtData(raw: Record<string, unknown>): DebtData {
     // Копии и устройства до категорий долгов этого поля не знают: нет поля — без категории. Пробелы схлопываются, длина — как у сервера.
     category: categoryRaw === undefined || categoryRaw === null ? '' : reqDebtCategory(categoryRaw),
     currency: reqCurrency(raw['currency'], 'Валюта долга'),
+    ...parseLoanFx(raw['loanFxRate'], raw['loanFxBase']),
     openedOn: reqDate(raw['openedOn'], 'Дата долга'),
     dueOn: dueRaw === null || dueRaw === undefined ? null : reqDate(dueRaw, 'Срок возврата'),
     note: noteRaw === undefined || noteRaw === null ? '' : reqText(noteRaw, 'Заметка', LIMITS.note, 0),
@@ -128,6 +150,8 @@ export interface RuleData {
   toAmountMinor: Minor | null;
   categoryId: UUID | null;
   debtId: UUID | null;
+  /** Сумма плана в валюте долга: у платежа по долгу с кошельком другой валюты; иначе null. */
+  debtAmountMinor: Minor | null;
   note: string;
   frequency: Frequency;
   intervalN: number;
@@ -156,6 +180,7 @@ export function parseRuleData(raw: Record<string, unknown>, opts: { requireToAmo
     toAmountMinor: f.toAmountMinor,
     categoryId: f.categoryId,
     debtId: f.debtId,
+    debtAmountMinor: f.debtAmountMinor,
     note: f.note,
     frequency: reqEnum(raw['frequency'], 'Частота', FREQUENCIES),
     intervalN: reqSafeInt(raw['intervalN'], 'Шаг повторения', INTERVAL_N_MIN, INTERVAL_N_MAX),

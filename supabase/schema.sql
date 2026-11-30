@@ -6,7 +6,8 @@
 --   регулярные платежи (этап 2, раздел 8 в конце файла), список покупок (раздел 10), цели накопления (раздел 11: две колонки
 --   у кошельков), напоминания о лимитах бюджета (раздел 12), города для погоды (раздел 13: одна колонка у настроек), «обязательные» категории (раздел 16: одна колонка у категорий),
 --   категории долгов (раздел 17: одна колонка у долгов), цели накопления в «Бюджетах» (раздел 18: отдельная таблица),
---   раскладка «Главной» (раздел 21: одна колонка у настроек)
+--   раскладка «Главной» (раздел 21: одна колонка у настроек), кросс-валютное погашение долгов (раздел 22: сумма в валюте долга
+--   у операций и регулярных платежей, курс займа у долгов)
 --   плюс общие курсы валют. Итого 10 таблиц:
 --   settings, wallets, categories, debts, budgets, recurring_rules, transactions, shopping_items, savings_goals, exchange_rates.
 --   Правила доступа (у каждого пользователя видны и меняются только СВОИ данные)
@@ -1309,5 +1310,51 @@ begin
       raise warning 'В таблице settings есть старые строки, нарушающие ограничение settings_home_len; новые и изменённые строки оно проверяет';
     end;
   end if;
+end
+$$;
+
+
+-- 22. Кросс-валютное погашение долгов ---------------------------------------------------------
+-- Долг в долларах можно погашать с сомони-кошелька: платёж хранит и списание (amount_minor, в валюте кошелька), и сколько долларов он
+-- погасил (debt_amount_minor, в валюте долга, от 1 до 1e15). Остаток долга клиент считает по debt_amount_minor, остаток кошелька — по
+-- amount_minor. Сумма в валюте долга бывает только у операции или регулярного платежа с долгом (не у перевода); совпадают ли валюты
+-- кошелька и долга, сервер не проверяет (как и раньше: это правило клиента). У регулярного платежа debt_amount_minor — сумма плана в
+-- валюте долга (списание считается на дату каждого платежа по курсу).
+-- Курс займа нужен для справочной курсовой разницы по «бумажной» части долга: loan_fx_rate — единиц loan_fx_base за 1 единицу валюты
+-- долга (numeric(20,10), как fx_rate у операции), loan_fx_base — код валюты, три заглавные буквы. Оба поля вместе или оба пусты.
+-- Блок идемпотентен, как разделы 14 и 19: колонки «add column if not exists», ограничения — только если их ещё нет (старые строки колонок
+-- не имеют, поэтому нарушить ограничение не могут). Данные не трогаются, триггер sync_guard, права и политики остаются прежними. Старые
+-- приложения колонок не знают: при записи они их не присылают, и сохранённые значения не затираются.
+-- Выполнять до выкладки приложения; повторный запуск безопасен.
+alter table public.transactions    add column if not exists debt_amount_minor bigint;
+alter table public.recurring_rules add column if not exists debt_amount_minor bigint;
+alter table public.debts           add column if not exists loan_fx_rate numeric(20, 10);
+alter table public.debts           add column if not exists loan_fx_base text;
+
+do $$
+declare
+  r record;
+begin
+  for r in
+    select * from (values
+      ('transactions',    'transactions_debt_amount_range',    'debt_amount_minor is null or debt_amount_minor between 1 and 1000000000000000'),
+      ('transactions',    'transactions_debt_amount_link',     'debt_amount_minor is null or (debt_id is not null and kind <> ''transfer'')'),
+      ('recurring_rules', 'recurring_rules_debt_amount_range', 'debt_amount_minor is null or debt_amount_minor between 1 and 1000000000000000'),
+      ('recurring_rules', 'recurring_rules_debt_amount_link',  'debt_amount_minor is null or (debt_id is not null and kind <> ''transfer'')'),
+      ('debts',           'debts_loan_fx',                     '(loan_fx_rate is null and loan_fx_base is null) or (loan_fx_rate is not null and loan_fx_base is not null and loan_fx_rate > 0 and loan_fx_rate <> ''NaN''::numeric and loan_fx_base ~ ''^[A-Z]{3}$'')')
+    ) as c (tbl, cname, expr)
+  loop
+    if not exists (
+      select 1 from pg_constraint
+       where conname = r.cname and conrelid = format('public.%I', r.tbl)::regclass
+    ) then
+      execute format('alter table public.%I add constraint %I check (%s) not valid', r.tbl, r.cname, r.expr);
+      begin
+        execute format('alter table public.%I validate constraint %I', r.tbl, r.cname);
+      exception when check_violation then
+        raise warning 'В таблице % есть старые строки, нарушающие ограничение %; новые и изменённые строки оно проверяет', r.tbl, r.cname;
+      end;
+    end if;
+  end loop;
 end
 $$;
