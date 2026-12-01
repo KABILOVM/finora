@@ -40,6 +40,8 @@ export interface PostSheetProps {
   date: IsoDate;
   today: IsoDate;
   lookups: RecurringLookups;
+  /** «Провести сейчас»: платёж, которому ещё не пора, записывается на дату оплаты (по умолчанию сегодня), а не на дату расписания. */
+  payNow?: boolean;
   onClose: () => void;
 }
 
@@ -49,7 +51,7 @@ export interface PostSheetProps {
  * оплатили (по умолчанию сегодня) — иначе он попал бы в прошлый день, а то и месяц. Кошелёк не в базовой валюте — нужен курс,
  * как в обычной операции.
  */
-export function PostSheet({ rule, date, today, lookups, onClose }: PostSheetProps) {
+export function PostSheet({ rule, date, today, lookups, payNow = false, onClose }: PostSheetProps) {
   const store = useStore();
   const toast = useToast();
   const { getRate } = useRates();
@@ -80,7 +82,10 @@ export function PostSheet({ rule, date, today, lookups, onClose }: PostSheetProp
   const [debtAmount, setDebtAmount] = useState<Minor | null | undefined>(undefined);
   const crossFx = useCrossFx(debtCurrency ?? base, crossRule ? wallet : undefined, debtAmount === undefined ? fittedDebt : debtAmount, { controlled: true });
   const overdue = date < today;
-  const [paidOn, setPaidOn] = useState<IsoDate>(overdue ? today : date);
+  // Платёж раньше срока («Провести сейчас»): как и у просроченного, дата оплаты — сегодня, а дата по расписанию остаётся прежней
+  const early = payNow && date > today;
+  const custom = overdue || early;
+  const [paidOn, setPaidOn] = useState<IsoDate>(custom ? today : date);
   const [errors, setErrors] = useState<PostErrors>({});
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -142,7 +147,7 @@ export function PostSheet({ rule, date, today, lookups, onClose }: PostSheetProp
       setErrors(prepared.errors);
       return;
     }
-    if (overdue) {
+    if (custom) {
       if (!isValidIsoDate(paidOn)) {
         setErrors({ form: 'Укажите дату оплаты.' });
         return;
@@ -158,7 +163,7 @@ export function PostSheet({ rule, date, today, lookups, onClose }: PostSheetProp
     try {
       // платёж по долгу не может быть раньше самого долга (как и в окне платежа на странице долга); долг читаем здесь, а не из
       // хука: к моменту нажатия он мог ещё не прочитаться
-      if (overdue && rule.debtId !== null) {
+      if (custom && rule.debtId !== null) {
         const debt = await store.db.debts.get(rule.debtId);
         if (debt && paidOn < debt.openedOn) {
           setErrors({ form: 'Платёж не может быть раньше даты долга.' });
@@ -167,7 +172,7 @@ export function PostSheet({ rule, date, today, lookups, onClose }: PostSheetProp
       }
       // Сумму не трогали — репозиторий сам сверит её с остатком долга на момент записи (fitToDebt). Введённая руками
       // записывается как есть (без fitToDebt), даже если совпала с суммой плана.
-      let opts: FromRuleOptions = overdue && paidOn !== date ? { ...prepared.opts, occurredOn: paidOn } : prepared.opts;
+      let opts: FromRuleOptions = custom && paidOn !== date ? { ...prepared.opts, occurredOn: paidOn } : prepared.opts;
       if (crossResolved?.ok) {
         // списание и сумма в валюте долга названы окном: репозиторий пишет их как есть
         opts = { ...opts, amountMinor: crossResolved.walletMinor, debtAmountMinor: crossResolved.debtMinor };
@@ -246,7 +251,7 @@ export function PostSheet({ rule, date, today, lookups, onClose }: PostSheetProp
           </div>
         </div>
 
-        {overdue && (
+        {custom && (
           <DayField
             label="Дата оплаты"
             value={paidOn}

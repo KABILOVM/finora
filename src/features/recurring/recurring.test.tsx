@@ -185,6 +185,22 @@ describe('«Провести»', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Провести: Аренда/ })).toBeNull());
   });
 
+  it('«Провести сейчас» в списке правил: платёж на будущую дату записывается сегодня, дата по расписанию — в id', async () => {
+    const { td } = await openPage(async (s, ids) => {
+      await rule(s, { walletId: ids.cash, startOn: day(40), note: 'Взнос', amountMinor: 70_000 });
+    });
+    await user.click(screen.getByRole('button', { name: 'Провести сейчас: Взнос' }));
+    const dlg = await findByRole('dialog', { name: 'Провести платёж' });
+    expect(dlg).toHaveTextContent('Дата платежа: 24.11.2026');
+    await user.click(within(dlg, 'Провести'));
+    await waitFor(() => expect(screen.getByText(/Платёж проведён: Взнос/)).toBeInTheDocument());
+
+    const txs = await live(td);
+    const r = (await storeOf(td).db.recurring_rules.toArray())[0];
+    expect(txs).toHaveLength(1);
+    expect(txs[0]).toMatchObject({ amountMinor: 70_000, occurredOn: TODAY, recurringRuleId: r?.id, id: await uuidV5(r?.id ?? '', day(40)) });
+  });
+
   it('сумму и заметку можно изменить до подтверждения; правило не меняется', async () => {
     const { td } = await openPage(async (s, ids) => {
       await rule(s, { walletId: ids.cash, startOn: TODAY, note: 'Свет', amountMinor: 20_000 });
