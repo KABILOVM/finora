@@ -96,7 +96,7 @@ export default function RecurringPage() {
   const [salaryDismissed, dismissSalary] = useSalaryCardDismissed();
 
   const [sheet, setSheet] = useState<SheetState | null>(null);
-  const [posting, setPosting] = useState<PendingRef | null>(null);
+  const [posting, setPosting] = useState<(PendingRef & { payNow?: boolean }) | null>(null);
   const [skipping, setSkipping] = useState<PendingRef | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [showSkipped, setShowSkipped] = useState(false);
@@ -434,6 +434,7 @@ export default function RecurringPage() {
                   stop={stoppedPlans?.get(r.id)}
                   done={doneDates.get(r.id)}
                   onOpen={() => setSheet({ kind: 'edit', id: r.id })}
+                  onPostNow={(date) => setPosting({ ruleId: r.id, date, payNow: true })}
                 />
               ))
             )}
@@ -488,6 +489,7 @@ export default function RecurringPage() {
           date={posting.date}
           today={today}
           lookups={lookups}
+          payNow={posting.payNow}
           onClose={() => setPosting(null)}
         />
       )}

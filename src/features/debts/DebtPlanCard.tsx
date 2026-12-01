@@ -17,10 +17,12 @@ export interface DebtPlanCardProps {
   busy: boolean;
   onEdit: (rule: LocalRow<RecurringRule>) => void;
   onStop: (rule: LocalRow<RecurringRule>) => void;
+  /** «Провести сейчас»: ближайший платёж плана записывается сегодня, не дожидаясь срока. */
+  onPostNow?: (rule: LocalRow<RecurringRule>) => void;
 }
 
 /** План «Платить частями» на странице долга: сумма, расписание, до какой даты, идёт ли он; «Изменить» и «Остановить». */
-export function DebtPlanCard({ debt, state, plans, today, busy, onEdit, onStop }: DebtPlanCardProps) {
+export function DebtPlanCard({ debt, state, plans, today, busy, onEdit, onStop, onPostNow }: DebtPlanCardProps) {
   if (plans.length === 0) return null;
   const many = plans.length > 1;
   return (
@@ -52,7 +54,12 @@ export function DebtPlanCard({ debt, state, plans, today, busy, onEdit, onStop }
                   <Badge tone={rule.autoPost === 1 ? 'brand' : 'neutral'}>{rule.autoPost === 1 ? 'Проводится само' : 'Ждёт подтверждения'}</Badge>
                 )}
               </p>
-              <div className="mt-3 grid grid-cols-2 gap-2">
+              {stop === null && onPostNow && (
+                <Button className="mt-3" fullWidth disabled={busy} onClick={() => onPostNow(rule)}>
+                  Провести сейчас
+                </Button>
+              )}
+              <div className="mt-2 grid grid-cols-2 gap-2">
                 <Button variant="secondary" icon="edit" disabled={busy} onClick={() => onEdit(rule)}>
                   Изменить
                 </Button>

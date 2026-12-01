@@ -11,9 +11,11 @@ import { PageHeader } from '@/components/PageHeader';
 import { useToast } from '@/components/Toast';
 import { useDebtView, useRecurringRules, useStore, type DebtDeleteMode, type DebtDeletion } from '@/db';
 import { debtPlanStop, isLivePlanOf, planFinished, type DebtPayment } from '@/domain/debts';
-import type { LocalRow, RecurringRule } from '@/domain/types';
+import type { IsoDate, LocalRow, RecurringRule } from '@/domain/types';
 import { formatMinor } from '@/domain/money';
+import { PostSheet } from '@/features/recurring/PostSheet';
 import { RuleSheet } from '@/features/recurring/RuleSheet';
+import { nextDue } from '@/features/recurring/RulesList';
 import { useRecurringLookups } from '@/features/recurring/useRecurringData';
 import { loanRateOf, paymentFxDiff } from '@/domain/debtFx';
 import { humanError, toastWithUndo, UNDO_MS } from '@/features/transactions/txActions';
@@ -77,6 +79,7 @@ export default function DebtDetailPage() {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [deleting, setDeleting] = useState<DebtPayment | null>(null);
   const [editingPlan, setEditingPlan] = useState<LocalRow<RecurringRule> | null>(null);
+  const [postingPlan, setPostingPlan] = useState<{ rule: LocalRow<RecurringRule>; date: IsoDate } | null>(null);
   const [busy, setBusy] = useState(false);
   const today = useToday();
   const rules = useRecurringRules();
@@ -310,7 +313,14 @@ export default function DebtDetailPage() {
           Долг погашен полностью. Закройте его, чтобы он не висел среди открытых.
         </Callout>
       )}
-      <DebtPlanCard debt={debt} state={state} plans={plans} today={today} busy={busy} onEdit={setEditingPlan} onStop={(r) => void stopPlan(r)} />
+      <DebtPlanCard debt={debt} state={state} plans={plans} today={today} busy={busy} onEdit={setEditingPlan}
+        onStop={(r) => void stopPlan(r)}
+        onPostNow={(r) => {
+          const date = nextDue(r, today);
+          if (date === null) toast.error('Больше платежей по плану не будет');
+          else setPostingPlan({ rule: r, date });
+        }}
+      />
 
       <div className="mt-4 flex flex-col gap-2">
         {!archived && (
@@ -394,6 +404,17 @@ export default function DebtDetailPage() {
       {dialog === 'parts' && <PayInPartsSheet debt={debt} state={state} onClose={() => setDialog(null)} />}
       {dialog === 'remind' && remind !== null && <ReminderSheet name={debt.counterparty} text={remind} onClose={() => setDialog(null)} />}
       {dialog === 'merge' && mergeTarget && <MergeDebtsSheet target={mergeTarget} items={all.items} onClose={() => setDialog(null)} />}
+      {postingPlan && lookups && (
+        <PostSheet
+          key={`${postingPlan.rule.id}:${postingPlan.date}`}
+          rule={postingPlan.rule}
+          date={postingPlan.date}
+          today={today}
+          lookups={lookups}
+          payNow
+          onClose={() => setPostingPlan(null)}
+        />
+      )}
       {editingPlan && lookups && <RuleSheet rule={editingPlan} lookups={lookups} today={today} onClose={() => setEditingPlan(null)} />}
       {dialog === 'edit' && <DebtSheet debt={debt} paidMinor={state.paidMinor} base={base} onClose={() => setDialog(null)} />}
     </>

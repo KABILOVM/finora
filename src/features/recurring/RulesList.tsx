@@ -41,13 +41,16 @@ export interface RuleRowProps {
   /** Даты этого правила, по которым платёж уже проведён или пропущен (в окне «Предстоящих»). */
   done?: ReadonlySet<IsoDate>;
   onOpen: () => void;
+  /** «Провести сейчас»: провести ближайший платёж по правилу уже сегодня, не дожидаясь срока. Без обработчика кнопки нет. */
+  onPostNow?: (date: IsoDate) => void;
 }
 
 /** Правило в списке «Все правила»: название, расписание словами, сумма, кошелёк, категория и как проводится. Касание — правка. */
-export function RuleRow({ rule, lookups, today, failure, stop, done, onOpen }: RuleRowProps) {
+export function RuleRow({ rule, lookups, today, failure, stop, done, onOpen, onPostNow }: RuleRowProps) {
   const v = viewRule(rule, lookups.wallets, lookups.categories, lookups.base);
   const debt = rule.debtId === null ? undefined : lookups.debts.get(rule.debtId);
   const schedule = `${describeSchedule(rule)}${rule.endOn ? `, до ${ruDate(rule.endOn)}` : ''}`;
+  const next = stop || !onPostNow ? null : nextDue(rule, today, done);
   return (
     <li>
       <button
@@ -84,6 +87,13 @@ export function RuleRow({ rule, lookups, today, failure, stop, done, onOpen }: R
       {failure && (
         <div className="px-4 pb-3 pl-[4.25rem]">
           <FailureNote failure={failure} />
+        </div>
+      )}
+      {next !== null && onPostNow && (
+        <div className="px-4 pb-3 min-[390px]:pl-[4.25rem]">
+          <Button variant="secondary" aria-label={`Провести сейчас: ${v.title}`} onClick={() => onPostNow(next)}>
+            Провести сейчас
+          </Button>
         </div>
       )}
     </li>
