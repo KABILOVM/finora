@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ChipPicker, type ChipOption } from '@/components/ChipPicker';
 import { Floating, useDismiss } from '@/components/Floating';
 import { Icon } from '@/components/Icon';
-import type { LocalRow, Wallet } from '@/domain/types';
+import { formatMinor } from '@/domain/money';
+import type { LocalRow, Minor, UUID, Wallet } from '@/domain/types';
 import { cn } from '@/lib/cn';
 import { CategoryGrid } from './CategoryGrid';
 import { FieldGroup } from './FieldGroup';
@@ -23,6 +24,8 @@ type Panel = 'wallet' | 'toWallet' | 'category' | null;
 /** Плитка поля: маленькая подпись сверху, значение крупно, стрелка; открытая подсвечена. */
 function Tile({
   caption,
+  hint,
+  hintTone,
   icon,
   color,
   label,
@@ -32,6 +35,9 @@ function Tile({
   onClick,
 }: {
   caption: string;
+  /** Остаток кошелька рядом с подписью: «1 200 → 1 000 с.». */
+  hint?: string | undefined;
+  hintTone?: 'danger' | undefined;
   icon: string;
   color?: string;
   label: string;
@@ -53,7 +59,9 @@ function Tile({
     >
       <Glyph value={icon} color={color} size={30} />
       <span className="min-w-0 flex-1">
-        <span className={cn('block text-xs font-semibold', invalid ? 'text-danger' : 'text-muted')}>{caption}</span>
+        <span className={cn('block truncate text-xs font-semibold', invalid ? 'text-danger' : 'text-muted')}>{caption}
+          {hint && <span className={cn('font-medium', hintTone === 'danger' && !invalid ? 'text-danger' : '')}> · {hint}</span>}
+        </span>
         <span className={cn('block truncate text-base font-bold', invalid ? 'text-danger' : open ? 'text-brand' : 'text-text')}>
           {label}
         </span>
@@ -82,13 +90,27 @@ export interface ContextRowProps {
   onPicked?: () => void;
   /** Плитка «В шаблон» в панели категорий (только «Новая операция», когда набрана сумма). Панель после этого закрывается. */
   onSaveTemplate?: () => void;
+  /** Только «Новая операция»: текущие остатки кошельков. На плитке кошелька видно, сколько там сейчас и сколько останется. */
+  balances?: ReadonlyMap<UUID, Minor> | undefined;
+}
+
+/** «1 200 с.» без суммы; «1 200 → 1 000 с.», когда сумма набрана. */
+function balanceHint(wallet: LocalRow<Wallet> | undefined, balances: ReadonlyMap<UUID, Minor> | undefined, delta: Minor | null) {
+  const now = wallet ? balances?.get(wallet.id) : undefined;
+  if (!wallet || now === undefined) return undefined;
+  const nowText = formatMinor(now, wallet.currency);
+  if (delta === null || delta === 0) return { text: nowText, danger: false };
+  const after = now + delta;
+  if (!Number.isSafeInteger(after)) return { text: nowText, danger: false };
+  const number = (v: Minor) => formatMinor(v, wallet.currency).replace(/\s*\S+$/, '');
+  return { text: `${number(now)} → ${formatMinor(after, wallet.currency)}`, danger: after < 0 };
 }
 
 /**
  * Две плитки «куда пойдут деньги»: категория и счёт (у перевода — «Откуда» и «Куда»). Подставляются сами, видны над клавиатурой;
  * нажатие открывает список поверх формы. Дата — в шапке окна (DateChip).
  */
-export function ContextRow({ c, wallets, categories, categoryState, onCategorySkip, onPicked, onSaveTemplate }: ContextRowProps) {
+export function ContextRow({ c, wallets, categories, categoryState, onCategorySkip, onPicked, onSaveTemplate, balances }: ContextRowProps) {
   const { form, errors } = c;
   const [panel, setPanel] = useState<Panel>(null);
   const isTransfer = form.kind === 'transfer';
@@ -114,6 +136,13 @@ export function ContextRow({ c, wallets, categories, categoryState, onCategorySk
   const noTarget = isTransfer && toOptions.length === 0;
   const wallet = wallets.find((w) => w.id === form.walletId);
   const toWallet = wallets.find((w) => w.id === form.toWalletId);
+  // Что изменится в остатке: расход (с комиссией) и «Откуда» уменьшают, доход и «Куда» увеличивают
+  const amount = form.amountMinor !== null && form.amountMinor > 0 ? form.amountMinor : null;
+  const shownBalances = c.editing ? undefined : balances;
+  const walletDelta = amount === null ? null : form.kind === 'income' ? amount : -(form.kind === 'expense' ? (c.fee.total ?? amount) : amount);
+  const toDelta = isTransfer ? (c.received?.value ?? (wallet?.currency === toWallet?.currency ? amount : null)) : null;
+  const walletHint = balanceHint(wallet, shownBalances, walletDelta);
+  const toHint = balanceHint(toWallet, shownBalances, toDelta !== null && toDelta > 0 ? toDelta : null);
 
   return (
     <div ref={boxRef} className="relative flex flex-col gap-2">
@@ -122,6 +151,8 @@ export function ContextRow({ c, wallets, categories, categoryState, onCategorySk
           <>
             <Tile
               caption="Откуда"
+              hint={walletHint?.text}
+              hintTone={walletHint?.danger ? 'danger' : undefined}
               icon={wallet?.icon ?? '👛'}
               color={wallet?.color}
               label={walletName}
@@ -132,6 +163,7 @@ export function ContextRow({ c, wallets, categories, categoryState, onCategorySk
             />
             <Tile
               caption="Куда"
+              hint={toHint?.text}
               icon={toWallet?.icon ?? '👛'}
               color={toWallet?.color}
               label={label(form.toWalletId) ?? 'не выбран'}
@@ -155,6 +187,8 @@ export function ContextRow({ c, wallets, categories, categoryState, onCategorySk
             />
             <Tile
               caption="Счёт"
+              hint={walletHint?.text}
+              hintTone={walletHint?.danger ? 'danger' : undefined}
               icon={wallet?.icon ?? '👛'}
               color={wallet?.color}
               label={walletName}
