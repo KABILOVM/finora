@@ -10,7 +10,7 @@ import { canAutoFocusText, isCoarsePointer } from '@/lib/pointer';
 import type { ChipOption } from '@/components/ChipPicker';
 import { TextInput } from '@/components/Field';
 import { Segmented, type SegmentOption } from '@/components/Segmented';
-import type { LocalRow, TxKind, Wallet } from '@/domain/types';
+import type { LocalRow, Minor, TxKind, UUID, Wallet } from '@/domain/types';
 import { ContextRow, type CategoryState } from './ContextRow';
 import { FeeField, applyPctKey } from './FeeField';
 import { ForeignAmountField } from './ForeignAmountField';
@@ -68,6 +68,8 @@ export interface TxFormFieldsProps {
   /** Сумма считается по продуктам «Что куплено»: набирать её нельзя, комиссии нет; вместо клавиатуры — эта сводка. */
   amountLocked?: boolean;
   purchasesSummary?: ReactNode;
+  /** Новая операция: остатки кошельков — на плитке счёта видно, сколько там сейчас и сколько останется. */
+  balances?: ReadonlyMap<UUID, Minor> | undefined;
 }
 
 /** Круглая кнопка у края суммы (комиссия слева, заметка справа). */
@@ -104,7 +106,7 @@ function SideButton({
 }
 
 /** Поля операции: вид, сумма, категория или перевод, кошелёк, дата, заметка. Состояние — в контроллере. */
-export function TxFormFields({ c, wallets, categories, kindAction, categoryState, onCategorySkip, onSubmit, onSaveTemplate, noteSuggestions, onPickNote, noteTags, onOpenPurchases, purchasesCount = 0, amountLocked = false, purchasesSummary }: TxFormFieldsProps) {
+export function TxFormFields({ c, wallets, categories, kindAction, categoryState, onCategorySkip, onSubmit, onSaveTemplate, noteSuggestions, onPickNote, noteTags, onOpenPurchases, purchasesCount = 0, amountLocked = false, purchasesSummary, balances }: TxFormFieldsProps) {
   const { form, errors } = c;
   const isTransfer = form.kind === 'transfer';
   const noteLength = form.note.trim().length;
@@ -195,6 +197,7 @@ export function TxFormFields({ c, wallets, categories, kindAction, categoryState
           onCategorySkip={onCategorySkip}
           onPicked={focusAmount}
           onSaveTemplate={onSaveTemplate}
+          balances={balances}
         />
         <FxNotice
           fx={c.fx}

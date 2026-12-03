@@ -27,7 +27,7 @@ import { Sheet } from '@/components/Sheet';
 import type { DictCategory } from '@/domain/expensesAi';
 import { DateChip } from '@/features/transactions/DateChip';
 import { useToast } from '@/components/Toast';
-import { newId, useCategories, useSettings, useStore, useWallets } from '@/db';
+import { newId, useBalances, useCategories, useSettings, useStore, useWallets } from '@/db';
 import { formatMinor } from '@/domain/money';
 import type { Category, CurrencyCode, LocalRow, Settings, Wallet } from '@/domain/types';
 import { markSaved } from '@/features/transactions/savedTx';
@@ -142,6 +142,7 @@ function AddForm({ onClose, wallets, categories, settings, stats, pop, onSaved }
   const trip = useActiveTrip(store.userId);
   // метки, что уже встречались в заметках: полоса чипов под полем заметки
   const knownTags = useKnownTags();
+  const balances = useBalances();
   const saveTemplate = useSaveTemplate();
   const formRef = useRef<HTMLDivElement>(null);
 
@@ -534,6 +535,7 @@ function AddForm({ onClose, wallets, categories, settings, stats, pop, onSaved }
           onPickNote={pickNote}
           {...(knownTags ? { noteTags: knownTags } : {})}
           amountLocked={purchasesActive}
+          balances={balances}
           purchasesCount={purchasesActive ? lines.length : 0}
           {...(groceryNow ? { onOpenPurchases: openPurchases } : {})}
           purchasesSummary={purchasesActive ? <PurchasesRow lines={lines} currency={base} onOpen={openPurchases} /> : undefined}
