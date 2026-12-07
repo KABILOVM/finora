@@ -58,6 +58,16 @@ describe('«Лёгкий» — небо на Web Animations', () => {
     sky.stop();
   });
 
+  it('снежинка, закончившая круг, пересчитывает путь, но остаётся в списке тех, что могут лечь', () => {
+    let t = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => t);
+    const sky = createLiteSky(ctx('winter'));
+    const n = sky.landers().length;
+    t += 10 * 60_000; // за десять минут все долетели до низа хотя бы раз
+    expect(sky.landers()).toHaveLength(n);
+    sky.stop();
+  });
+
   it('легло — запускается сверху заново', () => {
     const sky = createLiteSky(ctx('winter'));
     const first = sky.landers()[0]!;

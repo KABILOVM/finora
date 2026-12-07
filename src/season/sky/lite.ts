@@ -326,14 +326,17 @@ export function createLiteSky(ctx: SkyCtx): Sky {
     landers() {
       landing.length = 0;
       for (const f of flakes) {
-        const t = clock(f);
-        const y = yOf(f, t);
-        const before = f.lastY;
+        let t = clock(f);
+        let y = yOf(f, t);
+        let before = f.lastY;
         f.lastY = y;
-        // y меньше прежнего — частица долетела до низа и начала путь заново. Снег пересчитывает путь, чтобы не повторяться
+        // y меньше прежнего — частица долетела до низа и начала путь заново. Снег пересчитывает путь, чтобы не повторяться;
+        // в этот раз она лечь не может (before = y), но в списке остаётся
         if (snow && y < before - 1) {
           fall(f, false);
-          continue;
+          t = clock(f);
+          y = yOf(f, t);
+          before = y;
         }
         if (!f.lands) continue;
         landing.push({ id: f.id, x: xOf(f, t) + planeShift(f.plane), y, before, size: f.size, sprite: f.sprite });
