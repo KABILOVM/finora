@@ -17,7 +17,7 @@ import {
   type SkinId,
   type SkinTraits,
 } from './skinCore';
-import { DEFAULT_SEASON_PREF, isSeasonPref, type SeasonPref } from './season/season';
+import { DEFAULT_SEASON_PREF, DEFAULT_SNOW_QUALITY, isSeasonPref, isSnowQuality, type SeasonPref, type SnowQuality, type SnowTier } from './season/season';
 
 /**
  * Тема оформления: «светлая» (по умолчанию), «тёмная» или «как в системе». Хранится на самом устройстве (localStorage),
@@ -100,6 +100,10 @@ const CUSTOM_PALETTE_KEY = 'finora-accent-custom-palette';
 const FX_KEY = 'finora-fx';
 /** «Сезонные эффекты»: сезон или 'off'; ключа нет — «Авто» (по дате). Хранится на устройстве, как тема. */
 const SEASON_KEY = 'finora-season';
+/** Режим снега: 'lite' | 'live' | 'cinema'; ключа нет — «Авто» (по мощности устройства). Хранится на устройстве: мощность — свойство устройства. */
+const SNOW_KEY = 'finora-snow';
+/** Событие «режим идущего снега сменился» (его шлёт src/season/engine.ts). Отдельное от EVENT: на EVENT движок снега перерисовывает картинки. */
+export const SNOW_TIER_EVENT = 'finora-snow-tier';
 const EVENT = 'finora-theme-change';
 
 const accentById = (id: string | null): AccentOption | undefined => ACCENTS.find((a) => a.id === id);
@@ -410,6 +414,38 @@ export function saveCustomAccent(hex: string, palette: Palette): boolean {
   return true;
 }
 
+/** Режим снега, выбранный человеком: «Авто», если ничего не выбрано или значение испорчено. */
+export function readSnowQuality(): SnowQuality {
+  try {
+    const stored = localStorage.getItem(SNOW_KEY);
+    if (isSnowQuality(stored)) return stored;
+  } catch {
+    /* хранилище недоступно — «Авто» */
+  }
+  return DEFAULT_SNOW_QUALITY;
+}
+
+export function saveSnowQuality(q: SnowQuality): void {
+  try {
+    if (q === DEFAULT_SNOW_QUALITY) localStorage.removeItem(SNOW_KEY);
+    else localStorage.setItem(SNOW_KEY, q);
+  } catch {
+    /* не сохранилось — выбор всё равно применится до перезагрузки */
+  }
+  window.dispatchEvent(new Event(EVENT));
+}
+
+/** В каком режиме снег идёт прямо сейчас (атрибут data-snow-tier на <html> ставит движок); null — снега нет. */
+export function readSnowTierNow(): SnowTier | null {
+  const v = document.documentElement.getAttribute('data-snow-tier');
+  return v === 'lite' || v === 'live' || v === 'cinema' ? v : null;
+}
+
+const subscribeSnowTier = (cb: () => void): (() => void) => {
+  window.addEventListener(SNOW_TIER_EVENT, cb);
+  return () => window.removeEventListener(SNOW_TIER_EVENT, cb);
+};
+
 const subscribe = (cb: () => void): (() => void) => {
   window.addEventListener(EVENT, cb);
   window.addEventListener('storage', cb);
@@ -447,6 +483,17 @@ export function useFxPref(): [boolean, (on: boolean) => void] {
 export function useSeasonPref(): [SeasonPref, (pref: SeasonPref) => void] {
   const pref = useSyncExternalStore(subscribe, readSeasonPref, () => DEFAULT_SEASON_PREF);
   return [pref, saveSeasonPref];
+}
+
+/** Режим снега и функция для его смены; компоненты обновляются сами. */
+export function useSnowQuality(): [SnowQuality, (q: SnowQuality) => void] {
+  const q = useSyncExternalStore(subscribe, readSnowQuality, () => DEFAULT_SNOW_QUALITY);
+  return [q, saveSnowQuality];
+}
+
+/** В каком режиме снег идёт сейчас (null — не идёт); компонент обновляется сам. */
+export function useSnowTierNow(): SnowTier | null {
+  return useSyncExternalStore(subscribeSnowTier, readSnowTierNow, () => null);
 }
 
 /** Живой фон образа на странице; компонент обновляется сам при смене образа. */

@@ -1,5 +1,6 @@
 import type { AccentKind } from './presets';
 import type { SeasonKind } from './season';
+import { mulberry32, type Rng } from './snow/physics';
 
 /**
  * Картинки сезонных частиц и украшений. Каждая рисуется ОДИН раз в маленький холст в памяти, а потом только копируется на экран
@@ -49,29 +50,6 @@ function softDot(ctx: Ctx, r: number, core: string, rim: string, rimAlpha: numbe
   ctx.beginPath();
   ctx.arc(0, 0, r * 1.5, 0, Math.PI * 2);
   ctx.fill();
-}
-
-/** Снежинка-кристалл: шесть лучей с веточками. */
-function crystal(ctx: Ctx, r: number, color: string): void {
-  ctx.strokeStyle = rgb(color, 0.95);
-  ctx.lineWidth = r * 0.14;
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 6; i++) {
-    ctx.save();
-    ctx.rotate((i * Math.PI) / 3);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, -r);
-    for (const at of [0.45, 0.72]) {
-      const len = r * (at < 0.6 ? 0.3 : 0.2);
-      ctx.moveTo(0, -r * at);
-      ctx.lineTo(len * 0.8, -r * at - len * 0.6);
-      ctx.moveTo(0, -r * at);
-      ctx.lineTo(-len * 0.8, -r * at - len * 0.6);
-    }
-    ctx.stroke();
-    ctx.restore();
-  }
 }
 
 /** Капля дождя в полёте: тонкая линия, у хвоста прозрачная, у головы плотная. Голова — справа (по ней частицу поворачивают по ходу полёта). */
@@ -175,24 +153,125 @@ function leaf(ctx: Ctx, r: number, color: string, shade: string): void {
   ctx.stroke();
 }
 
+/**
+ * Ком снега — так выглядит большая часть настоящего снегопада: несколько слипшихся мягких долей, неровный край. `rnd` задаёт форму,
+ * чтобы комья были разные.
+ */
+function clump(ctx: Ctx, r: number, core: string, rim: string, rimAlpha: number, rnd: Rng): void {
+  const lobes = 5 + Math.floor(rnd() * 3);
+  for (let i = 0; i < lobes; i++) {
+    const a = (i / lobes) * Math.PI * 2 + rnd() * 0.8;
+    const d = i === 0 ? 0 : r * (0.25 + rnd() * 0.3);
+    const lr = r * (i === 0 ? 0.62 : 0.34 + rnd() * 0.2);
+    ctx.save();
+    ctx.translate(Math.cos(a) * d, Math.sin(a) * d);
+    softDot(ctx, lr, core, rim, rimAlpha);
+    ctx.restore();
+  }
+}
+
+/** Снежинка-пластинка: шестиугольник, плотный край и прозрачнее середина (так у тонкой ледяной пластинки), тонкий внутренний контур. */
+function plate(ctx: Ctx, r: number, color: string): void {
+  const hex = (k: number) => {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3 + Math.PI / 6;
+      if (i === 0) ctx.moveTo(Math.cos(a) * r * k, Math.sin(a) * r * k);
+      else ctx.lineTo(Math.cos(a) * r * k, Math.sin(a) * r * k);
+    }
+    ctx.closePath();
+  };
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+  g.addColorStop(0, rgb(color, 0.55));
+  g.addColorStop(0.8, rgb(color, 0.8));
+  g.addColorStop(1, rgb(color, 0.95));
+  ctx.fillStyle = g;
+  hex(1);
+  ctx.fill();
+  ctx.strokeStyle = rgb(color, 0.9);
+  ctx.lineWidth = r * 0.08;
+  hex(0.55);
+  ctx.stroke();
+}
+
+/** Дендрит — ветвистый кристалл: шесть одинаковых лучей (симметрия льда), веточки на случайных местах, у каждого дендрита свои. */
+function dendrite(ctx: Ctx, r: number, color: string, rnd: Rng): void {
+  const branches = Array.from({ length: 2 + Math.floor(rnd() * 3) }, () => ({ at: 0.3 + rnd() * 0.55, len: 0.15 + rnd() * 0.25 }));
+  ctx.strokeStyle = rgb(color, 0.95);
+  ctx.lineWidth = r * 0.1;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    ctx.save();
+    ctx.rotate((i * Math.PI) / 3);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -r);
+    for (const b of branches) {
+      const len = r * b.len * (1 - b.at * 0.5);
+      ctx.moveTo(0, -r * b.at);
+      ctx.lineTo(len * 0.85, -r * b.at - len * 0.55);
+      ctx.moveTo(0, -r * b.at);
+      ctx.lineTo(-len * 0.85, -r * b.at - len * 0.55);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+  softDot(ctx, r * 0.16, color, color, 0.8);
+}
+
+/** Боке: хлопье у самого экрана, не в фокусе — большой мягкий прозрачный диск с чуть более ярким краем (как у объектива). */
+function bokeh(ctx: Ctx, r: number, color: string, alpha: number): void {
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+  g.addColorStop(0, rgb(color, alpha * 0.55));
+  g.addColorStop(0.72, rgb(color, alpha * 0.7));
+  g.addColorStop(0.9, rgb(color, alpha));
+  g.addColorStop(1, rgb(color, 0));
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Картинки снега: хлопья (на блоки ложатся они), боке для ближнего плана и тусклая точка для дальнего «тумана». */
+export interface SnowSprites {
+  flakes: Sprite[];
+  bokeh: Sprite | null;
+  haze: Sprite | null;
+}
+
+export function snowSprites(season: 'winter' | 'blizzard', dark: boolean, dpr: number): SnowSprites {
+  // на светлой теме белая снежинка на белой карточке не видна: она вся голубая, без белой середины (иначе выходит «колечко»)
+  const core = dark ? '255 255 255' : '158 190 238';
+  const rim = dark ? '214 230 255' : '158 190 238';
+  const line = dark ? '236 244 255' : '120 160 220';
+  const rimAlpha = dark ? 0.75 : 0.55;
+  const list: (Sprite | null)[] = [];
+  if (season === 'blizzard') {
+    // метель: быстрые вытянутые по ветру штрихи среди комьев
+    list.push(sprite(14, 4, dpr, 6, 1, false, (c) => windDot(c, 2.6, core, rim, dark ? 0.75 : 0.6)));
+    list.push(sprite(14, 4, dpr, 3, 0.8, false, (c) => windDot(c, 2.6, dark ? core : '140 176 232', rim, dark ? 1 : 0.65)));
+  }
+  for (let i = 0; i < 3; i++) {
+    const rnd = mulberry32(11 + i);
+    list.push(sprite(9, 4, dpr, 6, 1, false, (c) => clump(c, 4, i === 2 && !dark ? '140 176 232' : core, rim, rimAlpha, rnd)));
+  }
+  list.push(sprite(9, 8, dpr, 2, 1.6, true, (c) => plate(c, 8, line)));
+  for (let i = 0; i < 2; i++) {
+    const rnd = mulberry32(31 + i);
+    list.push(sprite(9, 8, dpr, 1, 2.1, true, (c) => dendrite(c, 8, line, rnd)));
+  }
+  return {
+    flakes: list.filter((s): s is Sprite => s !== null),
+    bokeh: sprite(16, 16, dpr, 1, 1, false, (c) => bokeh(c, 16, dark ? '236 244 255' : '150 184 236', dark ? 0.32 : 0.4)),
+    haze: sprite(4, 2, dpr, 1, 1, false, (c) => softDot(c, 2, core, rim, rimAlpha * 0.6)),
+  };
+}
+
 /** Картинки падающих частиц сезона. `dark` — тёмная тема; `dpr` — плотность точек экрана. */
 export function particleSprites(season: SeasonKind, dark: boolean, dpr: number): Sprite[] {
   const list: (Sprite | null)[] = [];
   if (season === 'winter' || season === 'blizzard') {
-    // на светлой теме белая снежинка на белой карточке не видна: она вся голубая, без белой середины (иначе выходит «колечко»)
-    const core = dark ? '255 255 255' : '158 190 238';
-    const rim = dark ? '214 230 255' : '158 190 238';
-    const line = dark ? '236 244 255' : '120 160 220';
-    if (season === 'blizzard') {
-      // метель: быстрые вытянутые по ветру штрихи и крупные снежинки среди них
-      list.push(sprite(14, 4, dpr, 6, 1, false, (c) => windDot(c, 2.6, core, rim, dark ? 0.75 : 0.6)));
-      list.push(sprite(14, 4, dpr, 3, 0.8, false, (c) => windDot(c, 2.6, dark ? core : '140 176 232', rim, dark ? 1 : 0.65)));
-      list.push(sprite(9, 8, dpr, 1, 2.2, true, (c) => crystal(c, 8, line)));
-    } else {
-      list.push(sprite(7, 4, dpr, 6, 1, false, (c) => softDot(c, 4, core, rim, dark ? 0.75 : 0.55)));
-      list.push(sprite(6, 4, dpr, 3, 0.75, false, (c) => softDot(c, 3.6, dark ? core : '140 176 232', rim, dark ? 1 : 0.6)));
-      list.push(sprite(9, 8, dpr, 2, 2.1, true, (c) => crystal(c, 8, line)));
-    }
+    return snowSprites(season, dark, dpr).flakes;
   } else if (season === 'rain' || season === 'downpour') {
     // светлая тема: капля тёмно-голубая; тёмная: светло-голубая
     const color = dark ? '178 206 246' : '62 100 170';

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useSnowQuality } from '@/theme';
 import { startSeason } from './engine';
 import { SEASON_PRESETS } from './presets';
 import type { SeasonKind } from './season';
@@ -12,7 +13,9 @@ import type { SeasonKind } from './season';
 export default function SeasonLayers({ season }: { season: SeasonKind }) {
   const sky = useRef<HTMLDivElement | null>(null);
   const ground = useRef<HTMLDivElement | null>(null);
-  useEffect(() => (sky.current && ground.current ? startSeason(sky.current, ground.current, season) : undefined), [season]);
+  // режим снега (Настройки → Оформление): сменили — снег перезапускается в новом режиме
+  const [quality] = useSnowQuality();
+  useEffect(() => (sky.current && ground.current ? startSeason(sky.current, ground.current, season, quality) : undefined), [season, quality]);
   const mood = SEASON_PRESETS[season].mood;
   return (
     <>

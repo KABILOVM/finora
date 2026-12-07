@@ -9,9 +9,9 @@ import { paletteFromHex } from '@/lib/palette';
 import { CUSTOM_SKIN, isBaseSkin } from '@/skinCore';
 import { skinById } from '@/skins';
 import { ChipPicker } from '@/components/ChipPicker';
-import { isSeasonPref, seasonOf, weatherEffect, type SeasonKind, type SeasonPref } from '@/season/season';
+import { isSeasonPref, isSnowQuality, seasonOf, weatherEffect, type SeasonKind, type SeasonPref, type SnowQuality, type SnowTier } from '@/season/season';
 import { useWeatherCode } from '@/season/useWeatherCode';
-import { readCustomPalette, saveCustomAccent, useAccentPref, useCustomAccent, useFxPref, useSeasonPref, useSkinPref, useThemePref, type ThemePref } from '@/theme';
+import { readCustomPalette, saveCustomAccent, useAccentPref, useCustomAccent, useFxPref, useSeasonPref, useSkinPref, useSnowQuality, useSnowTierNow, useThemePref, type ThemePref } from '@/theme';
 import { AccentPicker } from './AccentPicker';
 import { SettingsSection } from './SettingsSection';
 
@@ -29,6 +29,15 @@ const SEASON_OPTIONS = [
   { value: 'autumn', label: 'Осень', icon: '🍂' },
   { value: 'off', label: 'Выкл' },
 ] as const satisfies readonly { value: SeasonPref; label: string; icon?: string }[];
+
+const SNOW_OPTIONS = [
+  { value: 'auto', label: 'Авто' },
+  { value: 'lite', label: 'Лёгкий' },
+  { value: 'live', label: 'Живой' },
+  { value: 'cinema', label: 'Кино' },
+] as const satisfies readonly { value: SnowQuality; label: string }[];
+
+const SNOW_TIER_TEXT: Readonly<Record<SnowTier, string>> = { lite: 'Лёгкий', live: 'Живой', cinema: 'Кино' };
 
 /** Что сейчас происходит на экране — для подписи под выбором («Авто» зависит от даты и погоды). */
 const SEASON_TEXT: Readonly<Record<SeasonKind, string>> = {
@@ -52,6 +61,8 @@ export function AppearanceSection() {
   const [skin] = useSkinPref();
   const [fx, setFx] = useFxPref();
   const [season, setSeason] = useSeasonPref();
+  const [snow, setSnow] = useSnowQuality();
+  const snowNow = useSnowTierNow();
   const weather = weatherEffect(useWeatherCode() ?? null);
   const customHex = useCustomAccent();
   // Палитру «своего цвета» строит генератор (он грузится только здесь) и сохраняет вместе с цветом: основному файлу он при запуске не нужен
@@ -115,6 +126,22 @@ export function AppearanceSection() {
             </p>
           </div>
           <ChipPicker ariaLabel="Сезонные эффекты" options={SEASON_OPTIONS} value={season} onChange={(v) => isSeasonPref(v) && setSeason(v)} />
+        </div>
+      )}
+      {/* Режим снега: виден при любом сезоне — в «Авто» погода может включить метель в любой момент */}
+      {fx && (
+        <div className="flex flex-col gap-2">
+          <div>
+            <p className="font-medium">Качество снега</p>
+            <p className="text-sm text-muted">
+              «Лёгкий» бережёт батарею, «Живой» — снег отзывается на палец, «Кино» — объёмный снег с глубиной. «Авто» выбирает по мощности
+              устройства.
+              {snow === 'auto' && snowNow !== null && ` Сейчас — ${SNOW_TIER_TEXT[snowNow]}.`}
+              {/* выбран режим, а идёт другой: нет WebGL или он отказал — объясняем, а не молча подменяем */}
+              {snow !== 'auto' && snowNow !== null && snowNow !== snow && ` Сейчас — ${SNOW_TIER_TEXT[snowNow]}: «${SNOW_TIER_TEXT[snow]}» на этом устройстве не работает.`}
+            </p>
+          </div>
+          <ChipPicker ariaLabel="Качество снега" options={SNOW_OPTIONS} value={snow} onChange={(v) => isSnowQuality(v) && setSnow(v)} />
         </div>
       )}
       <div className="flex items-center justify-between gap-3">

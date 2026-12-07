@@ -16,6 +16,18 @@ export const DEFAULT_SEASON_PREF: SeasonPref = 'auto';
 
 export const isSeasonPref = (v: string | null): v is SeasonPref => v !== null && (SEASON_PREFS as readonly string[]).includes(v);
 
+/**
+ * Режим снега: «Лёгкий» — частицы двигает браузер по заранее рассчитанному пути (бережёт батарею), «Живой» — физика каждый кадр на
+ * холсте, снег отзывается на палец, «Кино» — объёмный снег на WebGL. «Авто» выбирает по мощности устройства (src/season/snow/tier.ts).
+ */
+export type SnowTier = 'lite' | 'live' | 'cinema';
+export type SnowQuality = 'auto' | SnowTier;
+export const SNOW_QUALITIES: readonly SnowQuality[] = ['auto', 'lite', 'live', 'cinema'];
+export const DEFAULT_SNOW_QUALITY: SnowQuality = 'auto';
+export const isSnowQuality = (v: string | null): v is SnowQuality => v !== null && (SNOW_QUALITIES as readonly string[]).includes(v);
+/** Эффект — снег (зима или метель): только у него есть режимы качества. */
+export const isSnowSeason = (s: SeasonKind): boolean => s === 'winter' || s === 'blizzard';
+
 /** Время года по дате: календарные сезоны северного полушария (декабрь–февраль — зима). Берётся местная дата устройства. */
 export function seasonOf(now: Date): CalendarSeason {
   const month = now.getMonth() + 1;

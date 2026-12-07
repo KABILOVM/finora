@@ -1,12 +1,17 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, waitFor } from '@/components/testUtils';
 import { SceneHost } from '@/scene/SceneHost';
-import { readSeasonPref, saveFxPref, saveSeasonPref, saveSkinPref } from '@/theme';
+import { readSeasonPref, readSnowQuality, saveFxPref, saveSeasonPref, saveSkinPref, saveSnowQuality } from '@/theme';
 import { SeasonHost } from './SeasonHost';
 
 // погода берётся из хранилища города; здесь её подставляет тест
 const weather = vi.hoisted(() => ({ code: null as number | null | undefined }));
+// движок снега в jsdom всё равно не запускается (нет Web Animations); здесь проверяем только, с чем его зовут
+const engine = vi.hoisted(() => ({ startSeason: vi.fn(() => () => undefined) }));
+vi.mock('./engine', () => engine);
 vi.mock('./useWeatherCode', () => ({ useWeatherCode: () => weather.code }));
+// холст частиц образа здесь не проверяется: только его место, чтобы дождаться ленивой загрузки
+vi.mock('@/scene/SceneCanvas', () => ({ default: () => <i data-scene-canvas="" /> }));
 
 const html = document.documentElement;
 const reset = () => {
@@ -17,6 +22,22 @@ const reset = () => {
   for (const a of ['data-skin', 'data-look', 'data-fx', 'data-scene', 'data-shape', 'data-material', 'data-nav', 'data-hero', 'data-motion', 'style']) html.removeAttribute(a);
   document.head.innerHTML = '';
 };
+// Слой сезона и холст образа грузятся лениво (React.lazy). Пусть они загрузятся один раз заранее и внутри act: иначе загрузка
+// закончится посреди синхронных тестов или уже после файла, React разбудит подвисшие отрисовки вне act, и vitest упадёт на логе
+// после закрытия воркера.
+beforeAll(async () => {
+  reset();
+  saveSeasonPref('winter');
+  const season = render(<SeasonHost />);
+  await waitFor(() => expect(document.querySelector('.season-sky')).not.toBeNull());
+  season.unmount();
+  saveSeasonPref('off');
+  saveSkinPref('christmas');
+  const scene = render(<SceneHost />);
+  await waitFor(() => expect(document.querySelector('[data-scene-canvas]')).not.toBeNull());
+  scene.unmount();
+  reset();
+});
 /** «Сегодня» — 18 ноября 2026: осень. */
 beforeEach(() => {
   reset();
@@ -40,6 +61,36 @@ describe('выбор сезонных эффектов хранится на у�
     expect(localStorage.getItem('finora-season')).toBeNull();
     localStorage.setItem('finora-season', 'метель');
     expect(readSeasonPref()).toBe('auto');
+  });
+});
+
+describe('режим снега хранится на устройстве', () => {
+  it('по умолчанию «Авто»; выбор запоминается; «Авто» удаляет запись; испорченное значение — снова «Авто»', () => {
+    expect(readSnowQuality()).toBe('auto');
+    act(() => saveSnowQuality('cinema'));
+    expect(readSnowQuality()).toBe('cinema');
+    expect(localStorage.getItem('finora-snow')).toBe('cinema');
+    act(() => saveSnowQuality('auto'));
+    expect(localStorage.getItem('finora-snow')).toBeNull();
+    localStorage.setItem('finora-snow', 'ultra');
+    expect(readSnowQuality()).toBe('auto');
+  });
+});
+
+describe('режим снега доходит до движка', () => {
+  it('смена режима в настройках перезапускает снег в новом режиме', async () => {
+    const start = engine.startSeason;
+    start.mockClear();
+    act(() => saveSkinPref('classic'));
+    act(() => saveSeasonPref('winter'));
+    render(<SeasonHost />);
+    // дата в этих тестах заморожена, а waitFor считает время по дате: ждём ленивую загрузку слоя сами
+    const flush = () => act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+    await flush();
+    expect(start).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'winter', 'auto');
+    act(() => saveSnowQuality('live'));
+    await flush();
+    expect(start).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), 'winter', 'live');
   });
 });
 

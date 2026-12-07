@@ -1,6 +1,10 @@
-import { accentCorner, capClear, capFill, capLand, capVolume, COLUMN, cornerDrop, makeCap, makeScatter, particleCount, scatterLand, shiftClock, usableLedge, type Cap, type Scatter } from './pile';
+import { accentCorner, capClear, capFill, capLand, capSparkles, capVolume, COLUMN, cornerDrop, makeCap, makeScatter, scatterLand, usableLedge, type Cap, type Scatter } from './pile';
 import { CAP_HEIGHT, SCATTER_MAX, SCATTER_SPACING, SEASON_PRESETS } from './presets';
-import type { SeasonKind } from './season';
+import { SNOW_TIER_EVENT } from '@/theme';
+import { isSnowSeason, type SeasonKind, type SnowQuality, type SnowTier } from './season';
+import { afterDemotion, afterStable, lower, readHints, readMemo, resolveTier, writeMemo, type DemoteMemo, type Resolved } from './snow/tier';
+import { createLiteSky } from './sky/lite';
+import type { Lander, Sky, SkyCtx } from './sky/types';
 import { ACCENT_SIZE, accentSprite, paintSprout, particleSprites, type Sprite } from './sprites';
 
 /**
@@ -8,9 +12,8 @@ import { ACCENT_SIZE, accentSprite, paintSprout, particleSprites, type Sprite } 
  * в углу — украшение сезона (иней, росток, горсть листьев). Летом ничего не ложится: только пух летает; дождь только брызгает. Обычный код без React: запускается на двух элементах и возвращает остановку.
  *
  * Как устроено, чтобы не нагружать телефон:
- *  — каждая частица — маленькая картинка, которую двигает САМ браузер (Web Animations: путь задан заранее и повторяется по кругу,
- *    движение идёт в потоке отрисовки). Нашего кода в каждом кадре нет, полноэкранного холста тоже: на слабом телефоне без ускорения
- *    графики именно он стоил дороже всего;
+ *  — полёт частиц — «небо» (src/season/sky): в «Лёгком» режиме частицы двигает сам браузер (Web Animations), нашего кода в каждом
+ *    кадре нет; «Живой» и «Кино» (только снег) — холст и WebGL, они включаются, только если устройство тянет;
  *  — несколько раз в секунду (а не каждый кадр) код смотрит, где сейчас частицы, и кладёт долетевшие до блока на его край;
  *  — то, что лежит на блоках, — маленькие холсты в слое, который прокручивается вместе со страницей. При прокрутке их двигает сам
  *    браузер; перерисовываются они только когда на блок что-то легло;
@@ -29,36 +32,8 @@ const MAX_LEDGES = 48;
 const MAX_DEBRIS = 120;
 /** Перерисовка лежащего на одном блоке — не чаще, мс. */
 const PILE_REDRAW_MS = 450;
-/** Откуда частица появляется и где исчезает: чуть выше и ниже экрана, px. */
-const EDGE = 30;
-
-/** Падающая частица: картинка и её путь. Где она сейчас, считается по времени анимации — спрашивать страницу не нужно. */
-interface Flake {
-  el: HTMLCanvasElement;
-  fall: Animation | null;
-  sprite: number;
-  /** Сколько от прокрутки страницы частица повторяет (0…1): мелкие, дальние отстают от страницы — получается глубина. */
-  k: number;
-  /** Радиус, px, и половина стороны картинки (с полями под свечение). */
-  size: number;
-  half: number;
-  alpha: number;
-  /** Скорость падения, px/с: у частицы своя на всё время (крупные падают быстрее). */
-  vy: number;
-  vx: number;
-  x0: number;
-  /** Фаза покачивания и кувыркания, чтобы частицы не двигались одинаково. */
-  phase: number;
-  angle: number;
-  /** Вращение, рад/с (0 — не вращается: у круглой точки поворот не виден). */
-  spin: number;
-  /** Сколько длится путь сверху донизу, с. */
-  time: number;
-  /** Когда частица была бы на самом верху пути (по часам страницы, мс): по нему считается, где она сейчас. */
-  startedAt: number;
-  /** Высота при прошлой проверке: по ней видно, что частица пересекла край блока. */
-  lastY: number;
-}
+/** Сколько снег должен пробыть на виду без тормозов, чтобы серия понижений «Авто» прервалась, мс. */
+const STABLE_MS = 60_000;
 
 interface Ledge {
   el: Element;
@@ -113,7 +88,7 @@ function isDark(): boolean {
  * Запускает сезон `season`: `sky` — слой во весь экран для падающих частиц, `ground` — пустой слой в координатах страницы для
  * лежащего на блоках. Возвращает функцию остановки, которая убирает за собой всё созданное.
  */
-export function startSeason(sky: HTMLElement, ground: HTMLElement, season: SeasonKind): () => void {
+export function startSeason(sky: HTMLElement, ground: HTMLElement, season: SeasonKind, quality: SnowQuality = 'auto'): () => void {
   // без Web Animations (очень старый браузер, тестовая среда) эффекта нет: это украшение, а не функция
   if (typeof sky.animate !== 'function') return () => undefined;
   const preset = SEASON_PRESETS[season];
@@ -129,7 +104,8 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
   let sprites: Sprite[] = [];
   let weights = 0;
   const accents = new Map<number, HTMLCanvasElement | null>();
-  const flakes: Flake[] = [];
+  /** Полёт частиц (src/season/sky); заводится при первом resize, когда известны размеры экрана. */
+  let flight: Sky | null = null;
   let debris = 0;
   const ledges = new Map<Element, Ledge>();
   /** Блоки, чей верхний край сейчас на экране: на них ложатся частицы. */
@@ -146,6 +122,32 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
 
   const snap = (v: number): number => Math.round(v * dpr) / dpr;
 
+  /** Шум 32×32 для зернистости сугроба: рисуется один раз (до смены темы или плотности точек). */
+  let grain: { key: string; pattern: CanvasPattern | null } | null = null;
+  const grainPattern = (g: CanvasRenderingContext2D): CanvasPattern | null => {
+    const key = `${dark}|${dpr}`;
+    if (grain?.key === key) return grain.pattern;
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 32;
+    const ctx = c.getContext('2d');
+    let pattern: CanvasPattern | null = null;
+    if (ctx) {
+      const img = ctx.createImageData(32, 32);
+      for (let i = 0; i < img.data.length; i += 4) {
+        const v = Math.random() < 0.5 ? 255 : dark ? 120 : 150;
+        img.data[i] = v;
+        img.data[i + 1] = v;
+        img.data[i + 2] = 255;
+        img.data[i + 3] = Math.random() < 0.35 ? 255 : 0;
+      }
+      ctx.putImageData(img, 0, 0);
+      pattern = g.createPattern(c, 'repeat');
+    }
+    grain = { key, pattern };
+    return pattern;
+  };
+
   const pickSprite = (): number => {
     let t = Math.random() * weights;
     for (let i = 0; i < sprites.length; i++) {
@@ -155,110 +157,18 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
     return 0;
   };
 
-  /* ───────────── Падающие частицы ───────────── */
-
   /**
-   * Положение, поворот и «кувыркание» частицы одной строкой transform. На частицу — ОДНА анимация: такую браузер целиком ведёт в
-   * потоке отрисовки. Две анимации на одном элементе (путь и отдельно вращение) он туда не отдаёт и пересчитывает страницу каждый кадр.
+   * Положение и поворот частицы одной строкой transform (для стряхнутого: одна анимация на элемент — её браузер целиком ведёт в
+   * потоке отрисовки).
    */
   const pose = (x: number, y: number, half: number, angle: number, flip: number): string =>
     `translate3d(${(x - half).toFixed(1)}px, ${(y - half).toFixed(1)}px, 0) rotate(${angle.toFixed(2)}rad) scaleY(${flip.toFixed(2)})`;
-
-  /** Рисует картинку частицы в её холст (при создании и при смене темы). */
-  const paintFlake = (f: Flake) => {
-    const s = sprites[f.sprite];
-    if (!s) return;
-    const side = (s.half * 2 * f.size) / s.r;
-    f.half = side / 2;
-    f.el.width = Math.max(1, Math.round(side * dpr));
-    f.el.height = f.el.width;
-    f.el.style.width = `${side}px`;
-    f.el.style.height = `${side}px`;
-    f.el.style.opacity = String(f.alpha);
-    f.el.getContext('2d')?.drawImage(s.img, 0, 0, f.el.width, f.el.height);
-  };
-
-  const xOf = (f: Flake, t: number): number => f.x0 + f.vx * t + Math.sin(t * 0.9 + f.phase) * preset.sway;
-  const yOf = (f: Flake, t: number): number => -EDGE + (h + EDGE * 2) * (t / f.time);
-  /** Кувыркание: частица поворачивается к зрителю то плашмя, то ребром. */
-  const flipOf = (f: Flake, t: number): number => (preset.flutter ? Math.cos(t * 2.1 + f.phase * 3) : 1);
-  /** Сколько секунд частица летит от верхнего края (путь повторяется по кругу). Считается по часам, анимацию не спрашиваем. */
-  const clock = (f: Flake): number => (Math.max(0, performance.now() - f.startedAt) / 1000) % f.time;
-
-  /**
-   * Запускает частицу по новому пути сверху вниз; путь потом повторяется сам, без нашего кода. `anywhere` — с случайного места пути
-   * (при запуске и возврате на вкладку), иначе с самого верха (после приземления).
-   */
-  const fall = (f: Flake, anywhere: boolean) => {
-    f.vx = rand(preset.vx[0], preset.vx[1]);
-    f.phase = Math.random() * Math.PI * 2;
-    f.time = (h + EDGE * 2) / f.vy;
-    // в любом месте по ширине оказывается СЕРЕДИНА пути: ветер сносит частицу вбок, и без этого экран заполнялся бы неравномерно
-    f.x0 = rand(-40, w + 40) - (f.vx * f.time) / 2;
-    // капля вытянута по ходу полёта
-    if (preset.along) f.angle = Math.atan2(f.vy, f.vx);
-    // путь — ломаная: покачивание задано точками примерно раз в секунду, кувыркание — вдвое чаще
-    const steps = Math.min(80, Math.max(3, Math.ceil(f.time / (preset.flutter ? 0.45 : 1.1))));
-    const frames: Keyframe[] = [];
-    for (let i = 0; i <= steps; i++) {
-      const t = (f.time * i) / steps;
-      frames.push({ transform: pose(xOf(f, t), yOf(f, t), f.half, f.angle + f.spin * t, flipOf(f, t)) });
-    }
-    const offset = anywhere ? Math.random() * f.time * 1000 : 0;
-    f.fall?.cancel();
-    const anim = f.el.animate(frames, { duration: f.time * 1000, easing: 'linear', iterations: Infinity });
-    // время ставим сами (а не через delay): так его можно сдвигать вместе со скроллом, см. shiftFlakes
-    anim.currentTime = offset;
-    f.fall = anim;
-    f.startedAt = performance.now() - offset;
-    f.lastY = yOf(f, clock(f));
-  };
-
-  const addFlake = () => {
-    const el = document.createElement('canvas');
-    el.className = 'season-flake';
-    sky.appendChild(el);
-    const depth = Math.random();
-    const sprite = pickSprite();
-    const f: Flake = {
-      el,
-      fall: null,
-      sprite,
-      k: 0.3 + 0.6 * depth,
-      size: (preset.size[0] + (preset.size[1] - preset.size[0]) * depth) * (sprites[sprite]?.boost ?? 1),
-      half: 0,
-      // крупные ближе к зрителю: падают быстрее и видны ярче
-      alpha: preset.alpha[0] + (preset.alpha[1] - preset.alpha[0]) * (depth * 0.6 + Math.random() * 0.4),
-      vy: preset.vy[0] + (preset.vy[1] - preset.vy[0]) * (depth * 0.7 + Math.random() * 0.3),
-      vx: 0,
-      x0: 0,
-      phase: 0,
-      angle: Math.random() * Math.PI * 2,
-      spin: sprites[sprite]?.turn ? rand(-preset.spin, preset.spin) * Math.PI * 2 : 0,
-      time: 1,
-      startedAt: 0,
-      lastY: -EDGE,
-    };
-    paintFlake(f);
-    flakes.push(f);
-    fall(f, true);
-  };
-
-  const fitFlakes = () => {
-    const wanted = particleCount(preset.count, w, h);
-    while (flakes.length < wanted) addFlake();
-    while (flakes.length > wanted) {
-      const f = flakes.pop()!;
-      f.fall?.cancel();
-      f.el.remove();
-    }
-  };
 
   const rebuildSprites = () => {
     sprites = particleSprites(season, dark, dpr);
     weights = sprites.reduce((sum, s) => sum + s.weight, 0);
     accents.clear();
-    for (const f of flakes) paintFlake(f);
+    flight?.theme(dark);
     for (const l of ledges.values()) {
       l.dirty = true;
       l.drawnAt = 0;
@@ -268,21 +178,114 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
 
   const resize = () => {
     // телефон прячет адресную строку при прокрутке — высота окна чуть меняется. Из-за этого частицы заново не запускаем
-    const minor = sprites.length > 0 && window.innerWidth === w && Math.abs(window.innerHeight - h) <= 120;
+    const minor = flight !== null && window.innerWidth === w && Math.abs(window.innerHeight - h) <= 120;
     needSurvey = true;
-    if (minor) return;
+    if (minor) {
+      // холст «Живого» и «Кино» растянут на весь экран: подгоняем его высоту, иначе снег растянется и ляжет мимо блоков
+      if (current !== 'lite') flight?.resize(w, window.innerHeight, dpr);
+      return;
+    }
     w = window.innerWidth;
     h = window.innerHeight;
     // выше двух точек на пиксель рисовать незачем: частицы мелкие и движутся
     const next = Math.min(window.devicePixelRatio || 1, 2);
-    if (next !== dpr || sprites.length === 0) {
+    if (next !== dpr || flight === null) {
       dpr = next;
       rebuildSprites();
     }
-    fitFlakes();
-    for (const f of flakes) fall(f, true);
+    if (flight) flight.resize(w, h, dpr);
+    else flight = createLiteSky(skyCtx());
     needSurvey = true;
     follow(300);
+  };
+
+  /* ───────────── Режим снега ───────────── */
+
+  /**
+   * У снега три режима (src/season/snow/tier.ts): сразу идёт «Лёгкий», а «Живой» и «Кино» грузятся отдельными файлами и подменяют его,
+   * когда загрузятся. Если они не успевают рисовать («Авто») или потеряли WebGL — режим понижается на ходу.
+   */
+  const snow = isSnowSeason(season);
+  let alive = true;
+  /** Номер последней смены неба: загрузка, которую обогнала новая смена или остановка, ничего не создаёт. */
+  let swap = 0;
+  let resolved: Resolved | null = null;
+  /*
+   * Сеанс «Авто» для памяти о понижениях (snow/tier.ts): память на его начало, было ли понижение и сколько снег был на виду. Итог —
+   * при остановке или уходе со страницы: минута на виду без тормозов прерывает серию, а понижение в любой момент сеанса — нет.
+   */
+  let memoBase: DemoteMemo | null = null;
+  let sessionDemoted = false;
+  let shownMs = 0;
+  let shownAt: number | null = null;
+  let settled = false;
+  const showing = (on: boolean) => {
+    const now = performance.now();
+    if (!on && shownAt !== null) {
+      shownMs += now - shownAt;
+      shownAt = null;
+    } else if (on && shownAt === null && resolved?.auto) shownAt = now;
+  };
+  const finishSession = () => {
+    if (settled || !resolved?.auto) return;
+    settled = true;
+    showing(false);
+    if (!sessionDemoted && shownMs >= STABLE_MS) writeMemo(afterStable(readMemo(), resolved.tier));
+  };
+  const skyCtx = (): SkyCtx => ({ host: sky, preset, season, w, h, dpr, dark, fps: resolved?.fps ?? 60 });
+
+  /** Какое небо сейчас идёт. */
+  let current: SnowTier = 'lite';
+  const markTier = (tier: SnowTier | null) => {
+    if (tier) current = tier;
+    const root = document.documentElement;
+    if (tier) root.setAttribute('data-snow-tier', tier);
+    else root.removeAttribute('data-snow-tier');
+    window.dispatchEvent(new Event(SNOW_TIER_EVENT));
+  };
+
+  const replaceSky = (next: Sky) => {
+    flight?.stop();
+    flight = next;
+    if (document.hidden) next.pause();
+  };
+
+  const onDemote = (tier: SnowTier, reason: 'slow' | 'lost') => {
+    if (!alive) return;
+    if (reason === 'lost') {
+      void switchTo(tier === 'cinema' ? 'live' : 'lite');
+      return;
+    }
+    // ручной выбор человек сделал сам: не трогаем
+    if (!resolved?.auto) return;
+    sessionDemoted = true;
+    writeMemo(afterDemotion(memoBase, resolved.tier, lower(tier), Date.now()));
+    void switchTo(lower(tier));
+  };
+
+  async function switchTo(tier: SnowTier): Promise<void> {
+    const mine = ++swap;
+    if (tier === 'lite') {
+      if (flight && current !== 'lite') replaceSky(createLiteSky(skyCtx()));
+      markTier('lite');
+      return;
+    }
+    const next = tier === 'live' ? (await import('./sky/canvas2d')).createLiveSky : (await import('./sky/webgl')).createCinemaSky;
+    if (!alive || mine !== swap) return;
+    const made = next(skyCtx());
+    made.onDemote = (reason) => onDemote(tier, reason);
+    replaceSky(made);
+    markTier(tier);
+  }
+
+  const chooseTier = async () => {
+    markTier('lite');
+    const hints = await readHints();
+    if (!alive) return;
+    memoBase = readMemo();
+    resolved = resolveTier(quality, hints, memoBase, Date.now());
+    showing(!document.hidden);
+    if (resolved.tier !== 'lite') await switchTo(resolved.tier);
   };
 
   /* ───────────── Блоки ───────────── */
@@ -402,7 +405,8 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
   const drawCap = (g: CanvasRenderingContext2D, l: Ledge, cap: Cap) => {
     const n = cap.h.length;
     const xAt = (i: number): number => Math.min(l.width, (i + 0.5) * COLUMN);
-    const lip = (i: number): number => Math.min(3.4, cap.h[i]! * 0.4) * (0.55 + 0.45 * Math.sin(i * 0.9 + l.seed));
+    // козырёк: снег свисает с края блока неровно, у глубокого сугроба сильнее
+    const lip = (i: number): number => Math.min(4.2, cap.h[i]! * 0.45) * (0.55 + 0.45 * Math.sin(i * 0.9 + l.seed));
     g.beginPath();
     let any = false;
     // сугроб — один или несколько кусков: там, где снега нет (у скруглённых углов, после стряхивания), контур не ведём
@@ -442,11 +446,18 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
       from = to;
     }
     if (!any) return;
+    // мягкая голубая тень на карточке под сугробом (снег отбрасывает рассеянную тень), потом чёткая — отделяет снег от светлого фона
+    g.fillStyle = dark ? 'rgb(10 14 24)' : 'rgb(236 242 252)';
+    g.shadowColor = dark ? 'rgb(0 0 0 / 0.45)' : 'rgb(70 110 180 / 0.3)';
+    g.shadowBlur = 8;
+    g.shadowOffsetY = 3;
+    g.fill();
+    // снег освещён сверху: верхушка белая, к низу — голубая тень
     const fill = g.createLinearGradient(0, RISE - CAP_HEIGHT, 0, RISE + SINK);
     fill.addColorStop(0, dark ? 'rgb(252 253 255)' : 'rgb(255 255 255)');
-    fill.addColorStop(1, dark ? 'rgb(196 214 244)' : 'rgb(204 221 246)');
+    fill.addColorStop(0.55, dark ? 'rgb(232 240 255)' : 'rgb(238 245 255)');
+    fill.addColorStop(1, dark ? 'rgb(178 200 240)' : 'rgb(190 210 242)');
     g.fillStyle = fill;
-    // тень отделяет белый снег от светлой карточки и от фона
     g.shadowColor = dark ? 'rgb(0 0 0 / 0.4)' : 'rgb(56 92 150 / 0.45)';
     g.shadowBlur = 3;
     g.shadowOffsetY = 1;
@@ -454,11 +465,36 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
     g.shadowColor = 'transparent';
     g.shadowBlur = 0;
     g.shadowOffsetY = 0;
+    // зернистость: снег не пластик
+    const grain = grainPattern(g);
+    if (grain) {
+      g.save();
+      g.clip();
+      g.globalAlpha = dark ? 0.1 : 0.07;
+      g.fillStyle = grain;
+      g.fillRect(0, 0, PAD * 2 + l.width, RISE + SINK);
+      g.restore();
+    }
     if (!dark) {
       g.strokeStyle = 'rgb(120 156 210 / 0.45)';
       g.lineWidth = 0.8;
       g.stroke();
     }
+    // искорки: крошечные четырёхлучевые звёздочки на тех же местах при каждой перерисовке
+    g.strokeStyle = dark ? 'rgb(255 255 255 / 0.95)' : 'rgb(255 255 255 / 0.98)';
+    g.lineWidth = 0.7;
+    g.lineCap = 'round';
+    g.beginPath();
+    for (const sp of capSparkles(cap, l.seed)) {
+      const i = Math.min(cap.h.length - 1, Math.floor(sp.x / COLUMN));
+      const x = PAD + sp.x;
+      const y = baseAt(l, sp.x) - cap.h[i]! * (1 - sp.depth);
+      g.moveTo(x - 1.6, y);
+      g.lineTo(x + 1.6, y);
+      g.moveTo(x, y - 1.6);
+      g.lineTo(x, y + 1.6);
+    }
+    g.stroke();
   };
 
   const drawScatter = (g: CanvasRenderingContext2D, l: Ledge, scatter: Scatter) => {
@@ -635,7 +671,7 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
   };
 
   /** Частица долетела до блока в точке `x` от его левого края. false — не легла (места нет), летит дальше. */
-  const settle = (l: Ledge, x: number, p: Flake): boolean => {
+  const settle = (l: Ledge, x: number, p: Lander): boolean => {
     if (preset.pile === 'splash') {
       splash(l.left + x, l.top);
       return true;
@@ -747,18 +783,14 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
    * страницу за это время прокрутили, блоки «прыгнули», и проверка врала бы.
    */
   const land = (collide: boolean) => {
-    for (const f of flakes) {
-      const t = clock(f);
-      const y = yOf(f, t);
-      const before = f.lastY;
-      f.lastY = y;
+    if (!flight) return;
+    for (const f of flight.landers()) {
       // y меньше прежнего — частица долетела до низа и начала путь заново
-      if (!collide || y <= before) continue;
-      const x = xOf(f, t);
+      if (!collide || f.y <= f.before) continue;
       for (const l of live) {
         const edge = l.top - 2;
-        if (before > edge || y <= edge || x <= l.left + 2 || x >= l.left + l.width - 2) continue;
-        if (Math.random() < preset.stick && settle(l, x - l.left, f)) fall(f, false);
+        if (f.before > edge || f.y <= edge || f.x <= l.left + 2 || f.x >= l.left + l.width - 2) continue;
+        if (Math.random() < preset.stick && settle(l, f.x - l.left, f)) flight.respawn(f.id);
         break;
       }
     }
@@ -819,12 +851,13 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
     timer = 0;
   };
   const onVisibility = () => {
+    showing(!document.hidden);
     if (document.hidden) {
       stop();
+      flight?.pause();
       return;
     }
-    // пока вкладка была скрыта, все частицы долетели до низа: раскидываем заново, чтобы не пошли одной волной
-    for (const f of flakes) fall(f, true);
+    flight?.resume();
     start();
   };
   const onTheme = () => {
@@ -850,27 +883,14 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
   };
   /** Прокрутка, на которую частицы уже ответили: от неё считается, на сколько страницу прокрутили с прошлого раза. */
   let flakeScrollY = window.scrollY;
-  /**
-   * Страницу прокрутили на `dy` px: летящие частицы движутся вместе с ней (k от прокрутки, мелкие меньше). Для браузера это просто
-   * новое время анимации частицы — пути те же, ломаются только часы (shiftClock).
-   */
-  const shiftFlakes = (dy: number) => {
-    if (Math.abs(dy) > h) return; // прыжок (ссылка-якорь, «наверх»): частицы не дёргаем
-    const now = performance.now();
-    for (const f of flakes) {
-      const cur = shiftClock(now - f.startedAt, f.time * 1000, dy, f.k, f.vy);
-      f.startedAt = now - cur;
-      if (f.fall) f.fall.currentTime = cur;
-      f.lastY = yOf(f, cur / 1000);
-    }
-  };
   const onScroll = () => {
     scrollX = window.scrollX;
     scrollY = window.scrollY;
     scrolled = true;
     const dy = scrollY - flakeScrollY;
     flakeScrollY = scrollY;
-    if (dy !== 0 && flakes.length > 0) shiftFlakes(dy);
+    // летящие частицы движутся вместе со страницей (мелкие, дальние — меньше): это делает небо
+    if (dy !== 0) flight?.scroll(dy);
   };
 
   const mo = !ledgeless && typeof MutationObserver === 'function' ? new MutationObserver(() => (needCollect = true)) : null;
@@ -879,9 +899,11 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
 
   resize();
   start();
+  if (snow) void chooseTier();
   window.addEventListener('resize', resize);
   window.addEventListener('scroll', onScroll, { passive: true });
   document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('pagehide', finishSession);
   window.addEventListener('finora-theme-change', onTheme);
   document.addEventListener('pointerdown', onDown, { capture: true, passive: true });
   document.addEventListener('pointerup', onUp, { capture: true, passive: true });
@@ -896,11 +918,16 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
     window.removeEventListener('resize', resize);
     window.removeEventListener('scroll', onScroll);
     document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('pagehide', finishSession);
     window.removeEventListener('finora-theme-change', onTheme);
     document.removeEventListener('pointerdown', onDown, { capture: true });
     document.removeEventListener('pointerup', onUp, { capture: true });
-    for (const f of flakes) f.fall?.cancel();
-    flakes.length = 0;
+    finishSession();
+    alive = false;
+    swap++;
+    if (snow) markTier(null);
+    flight?.stop();
+    flight = null;
     ledges.clear();
     live.length = 0;
     sky.replaceChildren();

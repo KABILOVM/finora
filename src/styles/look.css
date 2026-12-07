@@ -842,6 +842,19 @@ html[data-hero='banner'] .hero-amount {
   overflow: hidden;
   contain: strict;
 }
+/* Холст «Живого» и «Кино» (src/season/sky): во весь экран над страницей, касаний не принимает (как весь слой). */
+.season-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* План глубины снега (дальний, средний, ближний): весь план сносит порыв ветра одной анимацией сдвига, src/season/sky/lite.ts. */
+.season-plane {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
 .season-flake {
   position: absolute;
   top: 0;
