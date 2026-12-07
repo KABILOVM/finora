@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SEASON_PRESETS } from '../presets';
-import { bakePath, curl, envFor, gust, mulberry32, noise3, step, terminalVelocity, type Body, type SnowEnv } from './physics';
+import { bakePath, curl, envFor, gust, gustDrift, GUST_PERIOD, mulberry32, noise3, step, terminalVelocity, type Body, type SnowEnv } from './physics';
 
 const calm: SnowEnv = { vy: [30, 60], wind: 0, gustPx: 0, turbulence: 0, flutter: 0, h: 800, seed: 1 };
 const body = (over: Partial<Body> = {}): Body => ({ x: 100, y: 0, vx: 0, vy: 0, size01: 0.5, z: 0.5, tau: 0.5, phase: 0, ...over });
@@ -60,6 +60,21 @@ describe('шум и ветер', () => {
       if (Math.abs(g - gust(t + 60, 5)) > 0.05) differs++;
     }
     expect(differs).toBeGreaterThan(0);
+  });
+
+  it('снос порывом — интеграл порыва: производная сноса равна порыву', () => {
+    for (const t of [0, 3.3, 17, 42.5, 91]) {
+      const d = (gustDrift(t + 0.001, 5) - gustDrift(t - 0.001, 5)) / 0.002;
+      expect(d).toBeCloseTo(gust(t, 5), 3);
+    }
+  });
+
+  it('порыв и снос повторяются ровно через GUST_PERIOD: анимацию сдвига можно крутить по кругу без скачка', () => {
+    for (const t of [0, 7, 33]) {
+      expect(gust(t + GUST_PERIOD, 2)).toBeCloseTo(gust(t, 2), 9);
+      expect(gustDrift(t + GUST_PERIOD, 2)).toBeCloseTo(gustDrift(t, 2), 9);
+    }
+    expect(GUST_PERIOD).toBe(100);
   });
 
   it('у метели ветер сильнее, чем у обычного снега', () => {

@@ -842,6 +842,12 @@ html[data-hero='banner'] .hero-amount {
   overflow: hidden;
   contain: strict;
 }
+/* План глубины снега (дальний, средний, ближний): весь план сносит порыв ветра одной анимацией сдвига, src/season/sky/lite.ts. */
+.season-plane {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
 .season-flake {
   position: absolute;
   top: 0;

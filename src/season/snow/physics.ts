@@ -66,14 +66,34 @@ export function curl(x: number, y: number, t: number, scale: number): [number, n
   return [dy * 0.6, -dx * 0.6];
 }
 
-/** Общий порыв ветра в [-1, 1]: три гармоники с несоизмеримыми частотами — не повторяется заметно. */
+/**
+ * Общий порыв ветра: три гармоники. Частоты 0.07, 0.13 и 0.31 Гц кратны 0,01 Гц — порыв повторяется ровно через GUST_PERIOD (100 с):
+ * между собой гармоники не кратны, поэтому на глаз повтор не заметен, а анимацию сноса («Лёгкий») можно крутить по кругу без скачка.
+ */
+export const GUST_PERIOD = 100;
+const GUSTS = [
+  { a: 0.55, f: 0.07, p: 1, q: 0 },
+  { a: 0.3, f: 0.13, p: 1.7, q: 1.3 },
+  { a: 0.15, f: 0.31, p: 2.9, q: 2.1 },
+] as const;
+
+/** Общий порыв в [-1, 1] (доля от gustPx). */
 export function gust(t: number, seed: number): number {
-  const p = seed * 2.399963;
-  return (
-    0.55 * Math.sin(2 * Math.PI * 0.071 * t + p) +
-    0.3 * Math.sin(2 * Math.PI * 0.13 * t + p * 1.7 + 1.3) +
-    0.15 * Math.sin(2 * Math.PI * 0.31 * t + p * 2.9 + 2.1)
-  );
+  const base = seed * 2.399963;
+  let sum = 0;
+  for (const g of GUSTS) sum += g.a * Math.sin(2 * Math.PI * g.f * t + base * g.p + g.q);
+  return sum;
+}
+
+/** Снос порывом к моменту t (интеграл gust по времени), в долях gustPx·с: сдвиг всего плана снежинок в «Лёгком». Среднее — ноль. */
+export function gustDrift(t: number, seed: number): number {
+  const base = seed * 2.399963;
+  let sum = 0;
+  for (const g of GUSTS) {
+    const w = 2 * Math.PI * g.f;
+    sum -= (g.a / w) * Math.cos(w * t + base * g.p + g.q);
+  }
+  return sum;
 }
 
 export interface SnowEnv {

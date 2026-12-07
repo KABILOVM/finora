@@ -1,25 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { capSparkles, COLUMN, makeCap } from './pile';
 import { particleSprites, snowSprites } from './sprites';
+import { fakeCanvas } from './testCanvas';
 
-/** В jsdom нет холста: подставляем 2D-контекст, который принимает любые вызовы и ничего не рисует. */
-function fakeContext(): CanvasRenderingContext2D {
-  const gradient = { addColorStop: () => undefined };
-  return new Proxy({} as Record<string, unknown>, {
-    get(target, key) {
-      if (key in target) return target[key as string];
-      if (key === 'createRadialGradient' || key === 'createLinearGradient') return () => gradient;
-      return () => undefined;
-    },
-    set(target, key, value) {
-      target[key as string] = value;
-      return true;
-    },
-  }) as unknown as CanvasRenderingContext2D;
-}
 
 beforeEach(() => {
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => fakeContext() as never);
+  fakeCanvas();
 });
 afterEach(() => vi.restoreAllMocks());
 
