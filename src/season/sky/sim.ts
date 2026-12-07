@@ -53,6 +53,8 @@ export interface Renderer {
 export type MakeRenderer = (canvas: HTMLCanvasElement, ctx: SkyCtx) => Renderer | null;
 
 const EDGE = 30;
+/** Изменение высоты не больше этого — адресная строка телефона, а не новый экран (как в engine.ts). */
+const MINOR_RESIZE = 120;
 /** Радиус, в котором движение пальца толкает воздух, px, и доля скорости пальца, которая передаётся хлопьям. */
 const PUSH_RADIUS = 90;
 const PUSH_SHARE = 0.35;
@@ -89,7 +91,8 @@ export function createSimSky(ctx: SkyCtx, make: MakeRenderer, mult: number): Sky
   let lastStep = 0;
   let lastDraw = 0;
   let t = Math.random() * 100;
-  let demoted = false;
+  /** Что уже сообщили движку: «не успевает» в ручном режиме он пропускает, но потеря контекста после него всё равно должна дойти. */
+  const told = { slow: false, lost: false };
   const guard = new FrameGuard(ctx.fps);
   const body: Body = { x: 0, y: 0, vx: 0, vy: 0, size01: 0, z: 0, tau: 0, phase: 0 };
 
@@ -123,8 +126,8 @@ export function createSimSky(ctx: SkyCtx, make: MakeRenderer, mult: number): Sky
   };
 
   const demote = (reason: 'slow' | 'lost') => {
-    if (demoted) return;
-    demoted = true;
+    if (told[reason]) return;
+    told[reason] = true;
     sky.onDemote?.(reason);
   };
 
@@ -188,12 +191,14 @@ export function createSimSky(ctx: SkyCtx, make: MakeRenderer, mult: number): Sky
   }
 
   function resize(nw: number, nh: number, ndpr: number): void {
+    // телефон прячет и показывает адресную строку — высота чуть меняется: холст подгоняем, а снег не перезапускаем
+    const minor = n > 0 && nw === w && ndpr === dpr && Math.abs(nh - h) <= MINOR_RESIZE;
     w = nw;
     h = nh;
     dpr = ndpr;
     env = envFor(season, h, seed);
     renderer?.resize(w, h, dpr);
-    fill();
+    if (!minor) fill();
   }
 
   const along = preset.along;
@@ -236,10 +241,12 @@ export function createSimSky(ctx: SkyCtx, make: MakeRenderer, mult: number): Sky
     if (!running) return;
     frame = requestAnimationFrame(loop);
     // не чаще fps: лишний кадр пропускаем целиком (и счёт, и рисование)
-    if (now - lastDraw < 1000 / ctx.fps - 2) return;
+    // время кадров копится, а не сбрасывается на «сейчас»: иначе на экране 75 или 90 Гц 60 кадров/с округлились бы вниз до 37 или 45
+    const interval = 1000 / ctx.fps;
+    if (now - lastDraw < interval - 2) return;
     const dt = Math.min(0.05, Math.max(0, (now - lastStep) / 1000));
     lastStep = now;
-    lastDraw = now;
+    lastDraw = Math.max(lastDraw + interval, now - interval);
     advance(dt);
     renderer?.draw(p, n, dt);
     if (guard.frame(now)) demote('slow');

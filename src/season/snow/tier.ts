@@ -27,25 +27,41 @@ export const lower = (t: SnowTier): SnowTier => (t === 'cinema' ? 'live' : 'lite
 const RANK: Readonly<Record<SnowTier, number>> = { lite: 0, live: 1, cinema: 2 };
 const WEEK = 7 * 86_400_000;
 
-/** Память о понижениях «Авто»: с какого режима, сколько раз подряд и когда последний раз. */
+/**
+ * Память о понижениях «Авто»: с какого режима начинались сеансы, до какого спускались, сколько сеансов подряд и когда последний раз.
+ * Считаются сеансы, а не шаги: «Кино» → «Живой» → «Лёгкий» за один запуск — одно понижение.
+ */
 export interface DemoteMemo {
   from: SnowTier;
+  to: SnowTier;
   count: number;
   at: number;
 }
 
+const lowest = (a: SnowTier, b: SnowTier): SnowTier => (RANK[a] <= RANK[b] ? a : b);
+const fresh = (memo: DemoteMemo | null, now: number): memo is DemoteMemo => memo !== null && now - memo.at < WEEK;
+
+/** Два сеанса подряд не тянули — следующий запуск сразу с того режима, до которого спускались. */
 export function capByMemo(tier: SnowTier, memo: DemoteMemo | null, now: number): SnowTier {
-  if (!memo || memo.count < 2 || now - memo.at >= WEEK) return tier;
-  return RANK[tier] >= RANK[memo.from] ? lower(memo.from) : tier;
+  if (!fresh(memo, now) || memo.count < 2) return tier;
+  return lowest(tier, memo.to);
 }
 
-export function afterDemotion(memo: DemoteMemo | null, from: SnowTier, now: number): DemoteMemo {
-  if (memo && memo.from === from && now - memo.at < WEEK) return { from, count: memo.count + 1, at: now };
-  return { from, count: 1, at: now };
+/**
+ * Сеанс, начатый с `start`, спустился до `reached`. `base` — память на начало сеанса: каждое следующее понижение того же сеанса
+ * считается от неё же, поэтому шаги одного сеанса не множат счёт и не затирают друг друга.
+ */
+export function afterDemotion(base: DemoteMemo | null, start: SnowTier, reached: SnowTier, now: number): DemoteMemo {
+  if (fresh(base, now)) {
+    // уже ограничены и тормозим и на нижнем режиме: ограничение не снимается, а опускается ниже
+    if (base.count >= 2 && RANK[start] <= RANK[base.to]) return { from: base.from, to: lowest(base.to, reached), count: base.count, at: now };
+    if (base.from === start) return { from: start, to: lowest(base.to, reached), count: base.count + 1, at: now };
+  }
+  return { from: start, to: reached, count: 1, at: now };
 }
 
-/** Сеанс прошёл без тормозов в режиме `tier`: серия понижений с него прерывается. */
-export const afterStable = (memo: DemoteMemo | null, tier: SnowTier): DemoteMemo | null => (memo && memo.from === tier ? null : memo);
+/** Сеанс, начатый с `start`, прошёл без тормозов: серия понижений с этого режима прерывается (ограниченный сеанс её не трогает). */
+export const afterStable = (memo: DemoteMemo | null, start: SnowTier): DemoteMemo | null => (memo && memo.from === start ? null : memo);
 
 export interface Resolved {
   tier: SnowTier;
@@ -140,12 +156,17 @@ export async function readHints(): Promise<DeviceHints> {
   };
 }
 
+const isTier = (v: unknown): v is SnowTier => v === 'lite' || v === 'live' || v === 'cinema';
+
 export function readMemo(): DemoteMemo | null {
   try {
     const raw = localStorage.getItem(MEMO_KEY);
     if (!raw) return null;
     const m = JSON.parse(raw) as Partial<DemoteMemo>;
-    if ((m.from === 'lite' || m.from === 'live' || m.from === 'cinema') && typeof m.count === 'number' && typeof m.at === 'number') return { from: m.from, count: m.count, at: m.at };
+    if (isTier(m.from) && typeof m.count === 'number' && typeof m.at === 'number') {
+      // в первой версии записи не было «до какого»: тогда — до режима ниже
+      return { from: m.from, to: isTier(m.to) ? m.to : lower(m.from), count: m.count, at: m.at };
+    }
   } catch {
     /* испорчено или недоступно — памяти нет */
   }

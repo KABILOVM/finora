@@ -26,36 +26,58 @@ describe('выбор режима по устройству', () => {
 });
 
 describe('память о понижении', () => {
-  it('первое понижение не ограничивает следующий запуск, второе подряд — ограничивает', () => {
-    const m1 = afterDemotion(null, 'cinema', 0);
-    expect(m1).toEqual({ from: 'cinema', count: 1, at: 0 });
+  it('первый сеанс с понижением не ограничивает следующий запуск, второй подряд — ограничивает', () => {
+    const m1 = afterDemotion(null, 'cinema', 'live', 0);
+    expect(m1).toEqual({ from: 'cinema', to: 'live', count: 1, at: 0 });
     expect(capByMemo('cinema', m1, DAY)).toBe('cinema');
-    const m2 = afterDemotion(m1, 'cinema', DAY);
+    const m2 = afterDemotion(m1, 'cinema', 'live', DAY);
     expect(m2.count).toBe(2);
     expect(capByMemo('cinema', m2, DAY * 2)).toBe('live');
     // ниже запомненного режим не трогается
     expect(capByMemo('lite', m2, DAY * 2)).toBe('lite');
   });
 
-  it('через 7 дней запомненное понижение не действует, а новое начинает серию заново', () => {
-    const m2 = { from: 'cinema' as const, count: 2, at: 0 };
-    expect(capByMemo('cinema', m2, 8 * DAY)).toBe('cinema');
-    expect(afterDemotion(m2, 'cinema', 8 * DAY).count).toBe(1);
-    expect(afterDemotion(m2, 'live', DAY).count).toBe(1);
+  it('за сеанс спустился «Кино» → «Живой» → «Лёгкий» дважды — дальше сразу «Лёгкий»', () => {
+    // в одном сеансе каждое понижение считается от памяти на начало сеанса: второе не обнуляет первое
+    const base = null;
+    let m = afterDemotion(base, 'cinema', 'live', 0);
+    m = afterDemotion(base, 'cinema', 'lite', 10);
+    expect(m).toEqual({ from: 'cinema', to: 'lite', count: 1, at: 10 });
+    const second = afterDemotion(m, 'cinema', 'live', DAY);
+    const final = afterDemotion(m, 'cinema', 'lite', DAY + 10);
+    expect(second.count).toBe(2);
+    expect(capByMemo('cinema', final, DAY * 2)).toBe('lite');
   });
 
-  it('сеанс без тормозов в том же режиме сбрасывает серию', () => {
-    const m1 = { from: 'live' as const, count: 1, at: 0 };
+  it('уже ограничен и снова тормозит на нижнем режиме — ограничение не теряется, а опускается ниже', () => {
+    const capped = { from: 'cinema' as const, to: 'live' as const, count: 2, at: 0 };
+    const m = afterDemotion(capped, 'live', 'lite', DAY);
+    expect(m).toEqual({ from: 'cinema', to: 'lite', count: 2, at: DAY });
+    expect(capByMemo('cinema', m, DAY * 2)).toBe('lite');
+  });
+
+  it('через 7 дней запомненное понижение не действует, а новое начинает серию заново', () => {
+    const m2 = { from: 'cinema' as const, to: 'live' as const, count: 2, at: 0 };
+    expect(capByMemo('cinema', m2, 8 * DAY)).toBe('cinema');
+    expect(afterDemotion(m2, 'cinema', 'live', 8 * DAY).count).toBe(1);
+    const fromLive = afterDemotion({ ...m2, count: 1 }, 'live', 'lite', DAY);
+    expect(fromLive).toEqual({ from: 'live', to: 'lite', count: 1, at: DAY });
+  });
+
+  it('сеанс без тормозов, начатый с того же режима, сбрасывает серию; ограниченный сеанс ограничение не снимает', () => {
+    const m1 = { from: 'live' as const, to: 'lite' as const, count: 1, at: 0 };
     expect(afterStable(m1, 'live')).toBeNull();
     expect(afterStable(m1, 'cinema')).toBe(m1);
     expect(afterStable(null, 'live')).toBeNull();
+    const capped = { from: 'cinema' as const, to: 'live' as const, count: 2, at: 0 };
+    expect(afterStable(capped, 'live')).toBe(capped);
   });
 });
 
 describe('resolveTier', () => {
   it('«Авто» — по устройству и на 30 кадрах/с', () => {
     expect(resolveTier('auto', hints(), null, 0)).toEqual({ tier: 'cinema', fps: 30, auto: true });
-    expect(resolveTier('auto', hints(), { from: 'cinema', count: 2, at: 0 }, DAY)).toEqual({ tier: 'live', fps: 30, auto: true });
+    expect(resolveTier('auto', hints(), { from: 'cinema', to: 'live', count: 2, at: 0 }, DAY)).toEqual({ tier: 'live', fps: 30, auto: true });
   });
 
   it('ручной выбор — 60 кадров/с; «Кино» без WebGL — «Живой»', () => {
@@ -108,8 +130,11 @@ describe('чтение с устройства', () => {
   it('память о понижении переживает перезапуск; испорченная запись — памяти нет', () => {
     localStorage.clear();
     expect(readMemo()).toBeNull();
-    writeMemo({ from: 'cinema', count: 2, at: 5 });
-    expect(readMemo()).toEqual({ from: 'cinema', count: 2, at: 5 });
+    writeMemo({ from: 'cinema', to: 'live', count: 2, at: 5 });
+    expect(readMemo()).toEqual({ from: 'cinema', to: 'live', count: 2, at: 5 });
+    // запись без «до какого» (первая версия) — до режима ниже
+    localStorage.setItem('finora-snow-demote', '{"from":"cinema","count":2,"at":5}');
+    expect(readMemo()).toEqual({ from: 'cinema', to: 'live', count: 2, at: 5 });
     localStorage.setItem('finora-snow-demote', '{"from":"ultra"}');
     expect(readMemo()).toBeNull();
     writeMemo(null);

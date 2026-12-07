@@ -1,7 +1,7 @@
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, render, screen, user } from '@/components/testUtils';
-import { readSnowQuality, SNOW_TIER_EVENT } from '@/theme';
+import { readSnowQuality, saveSnowQuality, SNOW_TIER_EVENT } from '@/theme';
 import { AppearanceSection } from './AppearanceSection';
 
 const reset = () => {
@@ -114,5 +114,20 @@ describe('«Оформление»: образ и цвет акцента', () =
       window.dispatchEvent(new Event(SNOW_TIER_EVENT));
     });
     expect(document.body.textContent).toContain('Сейчас — Живой');
+  });
+
+  it('выбрано «Кино», а устройство его не тянет (нет WebGL) — подпись объясняет, что идёт «Живой»', () => {
+    saveSnowQuality('cinema');
+    open();
+    act(() => {
+      document.documentElement.setAttribute('data-snow-tier', 'live');
+      window.dispatchEvent(new Event(SNOW_TIER_EVENT));
+    });
+    expect(document.body.textContent).toContain('Сейчас — Живой: «Кино» на этом устройстве не работает.');
+    act(() => {
+      document.documentElement.setAttribute('data-snow-tier', 'cinema');
+      window.dispatchEvent(new Event(SNOW_TIER_EVENT));
+    });
+    expect(document.body.textContent).not.toContain('Сейчас — ');
   });
 });

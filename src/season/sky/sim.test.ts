@@ -21,6 +21,7 @@ interface Spy extends Renderer {
   last: Particles | null;
   lastN: number;
   resized: number;
+  size: [number, number, number] | null;
   themed: boolean[];
   destroyed: boolean;
 }
@@ -31,13 +32,17 @@ const spyRenderer = (): Spy => {
     last: null,
     lastN: 0,
     resized: 0,
+    size: null,
     themed: [],
     destroyed: false,
     kinds: () => [
       { weight: 6, boost: 1, turn: false },
       { weight: 1, boost: 2, turn: true },
     ],
-    resize: () => void r.resized++,
+    resize: (w, h, dpr) => {
+      r.resized++;
+      r.size = [w, h, dpr];
+    },
     draw: (p, n) => {
       r.draws++;
       r.last = p;
@@ -165,6 +170,47 @@ describe('«Живой» и «Кино»: физика каждый кадр', (
     tick(80, 80);
     expect(demote).toHaveBeenCalledTimes(1);
     expect(demote).toHaveBeenCalledWith('slow');
+    sky.stop();
+  });
+
+  it('экран 75 Гц: 60 кадров/с так и рисуются, 30 — тоже, без округления вниз', () => {
+    const r = spyRenderer();
+    const sky = createSimSky(ctx(60), () => r, 4);
+    tick(1000 / 75, 75);
+    expect(r.draws).toBeGreaterThanOrEqual(57);
+    expect(r.draws).toBeLessThanOrEqual(62);
+    sky.stop();
+    const r30 = spyRenderer();
+    const sky30 = createSimSky(ctx(30), () => r30, 4);
+    tick(1000 / 75, 75);
+    expect(r30.draws).toBeGreaterThanOrEqual(28);
+    expect(r30.draws).toBeLessThanOrEqual(32);
+    sky30.stop();
+  });
+
+  it('после «не успевает» потеря контекста всё равно доходит до движка', () => {
+    const r = spyRenderer();
+    const sky = createSimSky(ctx(60), () => r, 4);
+    const demote = vi.fn();
+    sky.onDemote = demote;
+    tick(80, 80); // ручной режим: «не успевает» движок пропустит мимо
+    r.onLost?.();
+    expect(demote).toHaveBeenNthCalledWith(1, 'slow');
+    expect(demote).toHaveBeenNthCalledWith(2, 'lost');
+    r.onLost?.();
+    expect(demote).toHaveBeenCalledTimes(2);
+    sky.stop();
+  });
+
+  it('адресная строка спряталась (высота чуть изменилась) — холст по новой высоте, снег не перезапускается', () => {
+    const r = spyRenderer();
+    const sky = createSimSky(ctx(), () => r, 4);
+    tick(16.7);
+    const before = r.last;
+    sky.resize(390, 924, 1);
+    tick(16.7);
+    expect(r.size).toEqual([390, 924, 1]);
+    expect(r.last).toBe(before);
     sky.stop();
   });
 

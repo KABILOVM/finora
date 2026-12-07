@@ -137,6 +137,8 @@ export function AppearanceSection() {
               «Лёгкий» бережёт батарею, «Живой» — снег отзывается на палец, «Кино» — объёмный снег с глубиной. «Авто» выбирает по мощности
               устройства.
               {snow === 'auto' && snowNow !== null && ` Сейчас — ${SNOW_TIER_TEXT[snowNow]}.`}
+              {/* выбран режим, а идёт другой: нет WebGL или он отказал — объясняем, а не молча подменяем */}
+              {snow !== 'auto' && snowNow !== null && snowNow !== snow && ` Сейчас — ${SNOW_TIER_TEXT[snowNow]}: «${SNOW_TIER_TEXT[snow]}» на этом устройстве не работает.`}
             </p>
           </div>
           <ChipPicker ariaLabel="Качество снега" options={SNOW_OPTIONS} value={snow} onChange={(v) => isSnowQuality(v) && setSnow(v)} />

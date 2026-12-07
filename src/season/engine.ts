@@ -2,7 +2,7 @@ import { accentCorner, capClear, capFill, capLand, capSparkles, capVolume, COLUM
 import { CAP_HEIGHT, SCATTER_MAX, SCATTER_SPACING, SEASON_PRESETS } from './presets';
 import { SNOW_TIER_EVENT } from '@/theme';
 import { isSnowSeason, type SeasonKind, type SnowQuality, type SnowTier } from './season';
-import { afterDemotion, afterStable, lower, readHints, readMemo, resolveTier, writeMemo, type Resolved } from './snow/tier';
+import { afterDemotion, afterStable, lower, readHints, readMemo, resolveTier, writeMemo, type DemoteMemo, type Resolved } from './snow/tier';
 import { createLiteSky } from './sky/lite';
 import type { Lander, Sky, SkyCtx } from './sky/types';
 import { ACCENT_SIZE, accentSprite, paintSprout, particleSprites, type Sprite } from './sprites';
@@ -32,6 +32,8 @@ const MAX_LEDGES = 48;
 const MAX_DEBRIS = 120;
 /** Перерисовка лежащего на одном блоке — не чаще, мс. */
 const PILE_REDRAW_MS = 450;
+/** Сколько снег должен пробыть на виду без тормозов, чтобы серия понижений «Авто» прервалась, мс. */
+const STABLE_MS = 60_000;
 
 interface Ledge {
   el: Element;
@@ -178,7 +180,11 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
     // телефон прячет адресную строку при прокрутке — высота окна чуть меняется. Из-за этого частицы заново не запускаем
     const minor = flight !== null && window.innerWidth === w && Math.abs(window.innerHeight - h) <= 120;
     needSurvey = true;
-    if (minor) return;
+    if (minor) {
+      // холст «Живого» и «Кино» растянут на весь экран: подгоняем его высоту, иначе снег растянется и ляжет мимо блоков
+      if (current !== 'lite') flight?.resize(w, window.innerHeight, dpr);
+      return;
+    }
     w = window.innerWidth;
     h = window.innerHeight;
     // выше двух точек на пиксель рисовать незачем: частицы мелкие и движутся
@@ -204,7 +210,28 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
   /** Номер последней смены неба: загрузка, которую обогнала новая смена или остановка, ничего не создаёт. */
   let swap = 0;
   let resolved: Resolved | null = null;
-  let stableTimer = 0;
+  /*
+   * Сеанс «Авто» для памяти о понижениях (snow/tier.ts): память на его начало, было ли понижение и сколько снег был на виду. Итог —
+   * при остановке или уходе со страницы: минута на виду без тормозов прерывает серию, а понижение в любой момент сеанса — нет.
+   */
+  let memoBase: DemoteMemo | null = null;
+  let sessionDemoted = false;
+  let shownMs = 0;
+  let shownAt: number | null = null;
+  let settled = false;
+  const showing = (on: boolean) => {
+    const now = performance.now();
+    if (!on && shownAt !== null) {
+      shownMs += now - shownAt;
+      shownAt = null;
+    } else if (on && shownAt === null && resolved?.auto) shownAt = now;
+  };
+  const finishSession = () => {
+    if (settled || !resolved?.auto) return;
+    settled = true;
+    showing(false);
+    if (!sessionDemoted && shownMs >= STABLE_MS) writeMemo(afterStable(readMemo(), resolved.tier));
+  };
   const skyCtx = (): SkyCtx => ({ host: sky, preset, season, w, h, dpr, dark, fps: resolved?.fps ?? 60 });
 
   /** Какое небо сейчас идёт. */
@@ -231,13 +258,13 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
     }
     // ручной выбор человек сделал сам: не трогаем
     if (!resolved?.auto) return;
-    writeMemo(afterDemotion(readMemo(), tier, Date.now()));
+    sessionDemoted = true;
+    writeMemo(afterDemotion(memoBase, resolved.tier, lower(tier), Date.now()));
     void switchTo(lower(tier));
   };
 
   async function switchTo(tier: SnowTier): Promise<void> {
     const mine = ++swap;
-    window.clearTimeout(stableTimer);
     if (tier === 'lite') {
       if (flight && current !== 'lite') replaceSky(createLiteSky(skyCtx()));
       markTier('lite');
@@ -249,15 +276,15 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
     made.onDemote = (reason) => onDemote(tier, reason);
     replaceSky(made);
     markTier(tier);
-    // минута без тормозов в «Авто» прерывает серию понижений с этого режима
-    if (resolved?.auto) stableTimer = window.setTimeout(() => writeMemo(afterStable(readMemo(), tier)), 60_000);
   }
 
   const chooseTier = async () => {
     markTier('lite');
     const hints = await readHints();
     if (!alive) return;
-    resolved = resolveTier(quality, hints, readMemo(), Date.now());
+    memoBase = readMemo();
+    resolved = resolveTier(quality, hints, memoBase, Date.now());
+    showing(!document.hidden);
     if (resolved.tier !== 'lite') await switchTo(resolved.tier);
   };
 
@@ -824,6 +851,7 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
     timer = 0;
   };
   const onVisibility = () => {
+    showing(!document.hidden);
     if (document.hidden) {
       stop();
       flight?.pause();
@@ -875,6 +903,7 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
   window.addEventListener('resize', resize);
   window.addEventListener('scroll', onScroll, { passive: true });
   document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('pagehide', finishSession);
   window.addEventListener('finora-theme-change', onTheme);
   document.addEventListener('pointerdown', onDown, { capture: true, passive: true });
   document.addEventListener('pointerup', onUp, { capture: true, passive: true });
@@ -889,12 +918,13 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
     window.removeEventListener('resize', resize);
     window.removeEventListener('scroll', onScroll);
     document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('pagehide', finishSession);
     window.removeEventListener('finora-theme-change', onTheme);
     document.removeEventListener('pointerdown', onDown, { capture: true });
     document.removeEventListener('pointerup', onUp, { capture: true });
+    finishSession();
     alive = false;
     swap++;
-    window.clearTimeout(stableTimer);
     if (snow) markTier(null);
     flight?.stop();
     flight = null;

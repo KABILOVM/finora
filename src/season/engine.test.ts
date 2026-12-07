@@ -106,6 +106,77 @@ describe('режимы снега в движке', () => {
     stop();
   });
 
+  it('за один сеанс «Кино» → «Живой» → «Лёгкий» — одно понижение сеанса, и оно помнит, до какого режима спускались', async () => {
+    const stop = startSeason(sky, ground, 'winter', 'auto');
+    await settle();
+    made.cinema[0]!.onDemote!('slow');
+    await settle();
+    made.live[0]!.onDemote!('slow');
+    await settle();
+    expect(tierNow()).toBe('lite');
+    expect(JSON.parse(localStorage.getItem('finora-snow-demote')!)).toMatchObject({ from: 'cinema', to: 'lite', count: 1 });
+    stop();
+  });
+
+  it('телефон нагрелся через несколько минут — понижение всё равно считается вторым подряд', async () => {
+    localStorage.setItem('finora-snow-demote', JSON.stringify({ from: 'cinema', to: 'live', count: 1, at: Date.now() }));
+    let t = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => t);
+    const stop = startSeason(sky, ground, 'winter', 'auto');
+    await settle();
+    t = 5 * 60_000;
+    made.cinema[0]!.onDemote!('slow');
+    await settle();
+    expect(JSON.parse(localStorage.getItem('finora-snow-demote')!)).toMatchObject({ from: 'cinema', count: 2 });
+    stop();
+  });
+
+  it('сеанс без тормозов дольше минуты на виду — серия сбрасывается при остановке; скрытое время не считается', async () => {
+    const seed = JSON.stringify({ from: 'cinema', to: 'live', count: 1, at: Date.now() });
+    let t = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => t);
+    localStorage.setItem('finora-snow-demote', seed);
+    let stop = startSeason(sky, ground, 'winter', 'auto');
+    await settle();
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    t = 10 * 60_000;
+    stop();
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    expect(localStorage.getItem('finora-snow-demote')).toBe(seed);
+    stop = startSeason(sky, ground, 'winter', 'auto');
+    await settle();
+    t += 61_000;
+    stop();
+    expect(localStorage.getItem('finora-snow-demote')).toBeNull();
+  });
+
+  it('ограниченный «Живым» снова тормозит — дальше «Лёгкий», а не обратно «Кино»', async () => {
+    localStorage.setItem('finora-snow-demote', JSON.stringify({ from: 'cinema', to: 'live', count: 2, at: Date.now() }));
+    let stop = startSeason(sky, ground, 'winter', 'auto');
+    await settle();
+    expect(tierNow()).toBe('live');
+    made.live[0]!.onDemote!('slow');
+    await settle();
+    stop();
+    stop = startSeason(sky, ground, 'winter', 'auto');
+    await settle();
+    expect(tierNow()).toBe('lite');
+    stop();
+  });
+
+  it('адресная строка спряталась — «Живой» получает новую высоту без перезапуска', async () => {
+    const h0 = window.innerHeight;
+    const stop = startSeason(sky, ground, 'winter', 'live');
+    await settle();
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: h0 + 80 });
+    window.dispatchEvent(new Event('resize'));
+    expect(made.live[0]!.resize).toHaveBeenLastCalledWith(window.innerWidth, h0 + 80, expect.any(Number));
+    expect(made.live).toHaveLength(1);
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: h0 });
+    stop();
+  });
+
   it('скрытая вкладка ставит небо на паузу', async () => {
     const stop = startSeason(sky, ground, 'winter', 'live');
     await settle();
