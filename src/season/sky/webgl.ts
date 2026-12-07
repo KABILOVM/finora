@@ -47,11 +47,9 @@ void main() {
   // чуть неровный край кома: у резких хлопьев заметнее, у размытых пропадает
   float d = length(vUv) * (1.0 + (0.05 * sin(a * 5.0 + vSeed) + 0.035 * sin(a * 3.0 - vSeed * 2.3)) * (1.0 - vBlur));
   float soft = mix(0.6, 0.95, vBlur);
+  // размытый хлопок — мягкий диск, ярче всего в середине (светлый ободок делал из него мыльный пузырь)
   float body = 1.0 - smoothstep(1.0 - soft, 1.0, d);
-  // боке: середина прозрачнее, край ярче
-  float ring = smoothstep(0.55, 0.88, d) * (1.0 - smoothstep(0.88, 1.0, d));
-  float shape = mix(body, body * 0.55 + ring * 0.7, smoothstep(0.75, 1.0, vBlur));
-  float alpha = vAlpha * shape;
+  float alpha = vAlpha * body;
   gl_FragColor = vec4(uColor * alpha, alpha);
 }`;
 
@@ -160,7 +158,8 @@ export const webglRenderer: MakeRenderer = (canvas, ctx) => {
         const py = (vx / speed) * rad;
         const turn = KINDS[p.sprite[i]!]?.turn && kind === 1;
         // хлопья не в фокусе — бледнее: резкий средний план читается, остальное — объём
-        const focus = kind === 1 ? 0.5 + 0.5 * (1 - blur) : 1;
+        // боке у экрана — сплошной мягкий диск, поэтому заметно бледнее: оно даёт глубину, а не закрывает текст
+        const focus = kind === 1 ? 0.5 + 0.5 * (1 - blur) : kind === 2 ? 0.55 : 1;
         const alpha = (p.alpha[i]! * focus * (turn ? glint(p.angle[i]!) : 1)) / stretch;
         const cx = p.x[i]!;
         const cy = p.y[i]!;
