@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeSeason, isSeasonPref, SEASON_PREFS, seasonOf, weatherEffect, type SeasonKind, type SeasonPref } from './season';
+import { activeSeason, isSeasonPref, isSnowQuality, isSnowSeason, SEASON_PREFS, seasonOf, SNOW_QUALITIES, weatherEffect, type SeasonKind, type SeasonPref } from './season';
 
 const d = (iso: string) => new Date(`${iso}T12:00:00`);
 
@@ -116,5 +116,18 @@ describe('activeSeason с погодой', () => {
     expect(activeSeason({ ...base, scene: 'rain', weather: 'blizzard' })).toBeNull();
     expect(activeSeason({ ...base, scene: 'snow', weather: 'blizzard' })).toBe('blizzard');
     for (const scene of ['none', 'aurora', 'grid', 'lights']) expect(activeSeason({ ...base, scene, weather: 'rain' }), scene).toBe('rain');
+  });
+});
+
+describe('режим снега', () => {
+  it('isSnowQuality принимает только известные режимы, по порядку: Авто, Лёгкий, Живой, Кино', () => {
+    expect(SNOW_QUALITIES).toEqual(['auto', 'lite', 'live', 'cinema']);
+    for (const q of SNOW_QUALITIES) expect(isSnowQuality(q)).toBe(true);
+    for (const bad of [null, '', 'ultra', 'AUTO']) expect(isSnowQuality(bad)).toBe(false);
+  });
+
+  it('isSnowSeason: снег — только зима и метель', () => {
+    const all: SeasonKind[] = ['winter', 'spring', 'summer', 'autumn', 'rain', 'downpour', 'blizzard'];
+    expect(all.filter(isSnowSeason)).toEqual(['winter', 'blizzard']);
   });
 });

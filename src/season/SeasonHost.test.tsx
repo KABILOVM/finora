@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, waitFor } from '@/components/testUtils';
 import { SceneHost } from '@/scene/SceneHost';
-import { readSeasonPref, saveFxPref, saveSeasonPref, saveSkinPref } from '@/theme';
+import { readSeasonPref, readSnowQuality, saveFxPref, saveSeasonPref, saveSkinPref, saveSnowQuality } from '@/theme';
 import { SeasonHost } from './SeasonHost';
 
 // погода берётся из хранилища города; здесь её подставляет тест
@@ -40,6 +40,19 @@ describe('выбор сезонных эффектов хранится на у�
     expect(localStorage.getItem('finora-season')).toBeNull();
     localStorage.setItem('finora-season', 'метель');
     expect(readSeasonPref()).toBe('auto');
+  });
+});
+
+describe('режим снега хранится на устройстве', () => {
+  it('по умолчанию «Авто»; выбор запоминается; «Авто» удаляет запись; испорченное значение — снова «Авто»', () => {
+    expect(readSnowQuality()).toBe('auto');
+    act(() => saveSnowQuality('cinema'));
+    expect(readSnowQuality()).toBe('cinema');
+    expect(localStorage.getItem('finora-snow')).toBe('cinema');
+    act(() => saveSnowQuality('auto'));
+    expect(localStorage.getItem('finora-snow')).toBeNull();
+    localStorage.setItem('finora-snow', 'ultra');
+    expect(readSnowQuality()).toBe('auto');
   });
 });
 
