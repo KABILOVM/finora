@@ -1,7 +1,9 @@
+import { useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Icon } from '@/components/Icon';
 import { cn } from '@/lib/cn';
-import { ADD_LABEL, isNavActive, PHONE_ITEMS, useAddLink, type NavItem } from './nav';
+import { ADD_LABEL, isNavActive, phoneItems, useAddLink, type NavItem } from './nav';
+import { useNavBar } from './navBar';
 
 function Item({ item }: { item: NavItem }) {
   const { pathname } = useLocation();
@@ -25,13 +27,15 @@ function Item({ item }: { item: NavItem }) {
 }
 
 /**
- * Нижняя панель телефона (< 768px): 2 пункта, большая «+», 2 пункта. Уважает «чёлку» снизу (safe-area).
+ * Нижняя панель телефона (< 768px): 2 пункта, большая «+», 2 пункта. Первые три — разделы, которые человек выбрал сам (Настройки →
+ * «Нижнее меню», src/layout/navBar.ts), последний — «Ещё». Уважает «чёлку» снизу (safe-area).
  * Вид панели — черта образа data-nav (src/styles/look.css): парящая панель, полоса от края до края, узкий «остров» или плоские вкладки.
  * Разметка у всех видов одна, меняется только оформление.
  */
 export function BottomNav() {
   const addLink = useAddLink();
-  const [first, second, third, fourth] = PHONE_ITEMS;
+  const [bar] = useNavBar();
+  const [first, second, third, fourth] = useMemo(() => phoneItems(bar), [bar]);
   return (
     <nav
       aria-label="Основная навигация"

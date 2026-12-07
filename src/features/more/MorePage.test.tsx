@@ -17,13 +17,22 @@ const show = (items?: AttentionItem[]) => {
   );
 };
 
+/** Ссылки-плитки разделов (без ссылки на настройку меню внизу). */
+const tiles = () => screen.getAllByRole('link').filter((a) => a.closest('li'));
+
 describe('MorePage', () => {
+  it('внизу — вход в настройку нижнего меню', () => {
+    show();
+    expect(screen.getByRole('link', { name: 'Настроить нижнее меню' }).getAttribute('href')).toBe('/settings?section=menu');
+  });
+
+
   it('единственный h1 «Ещё»; четыре группы со своими заголовками, пункты в порядке реестра', () => {
     show();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByRole('heading', { level: 1, name: 'Ещё' })).toBeTruthy();
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Деньги', 'Планирование', 'Инструменты', 'Приложение']);
-    expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+    expect(tiles().map((a) => a.getAttribute('href'))).toEqual([
       '/wallets',
       '/debts',
       '/categories',
@@ -44,7 +53,21 @@ describe('MorePage', () => {
     const inMore = moreGroups().flatMap((g) => g.items.map((s) => s.path));
     expect(inMore).toEqual(SECTIONS.filter((s) => !s.bottomBar).map((s) => s.path));
     expect(inMore).not.toContain('/analytics');
-    expect(screen.getAllByRole('link')).toHaveLength(inMore.length);
+    expect(tiles()).toHaveLength(inMore.length);
+  });
+
+  it('свои кнопки внизу: вынесенные разделы из «Ещё» уходят, убранная «Главная» появляется', () => {
+    localStorage.setItem('finora-nav-bar', 'wallets,debts,budgets');
+    try {
+      show();
+      const hrefs = tiles().map((a) => a.getAttribute('href'));
+      expect(hrefs).not.toContain('/wallets');
+      expect(hrefs).toContain('/');
+      expect(hrefs).toContain('/analytics');
+      expect(screen.getByRole('heading', { level: 2, name: 'Основное' })).toBeTruthy();
+    } finally {
+      localStorage.clear();
+    }
   });
 
   it('имя ссылки — название раздела, без поясняющих строк и статусов', () => {
@@ -76,6 +99,6 @@ describe('MorePage', () => {
 
   it('данные ещё читаются — статусов нет, список на месте', () => {
     show(undefined);
-    expect(screen.getAllByRole('link')).toHaveLength(12);
+    expect(tiles()).toHaveLength(12);
   });
 });

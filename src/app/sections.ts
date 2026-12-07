@@ -51,11 +51,14 @@ export const GROUP_ORDER: readonly SectionGroup[] = ['main', 'money', 'planning'
 export const MORE_PATH = '/more';
 export const MORE_TITLE = 'Ещё';
 
-/** Разделы в «Ещё»: всё, чего нет в нижней панели, по группам. */
-export function moreGroups(): { group: SectionGroup; title: string; items: Section[] }[] {
+/** Кнопки нижней панели телефона по умолчанию (id разделов): те, что с bottomBar. Человек может поставить свои (src/layout/navBar.ts). */
+export const DEFAULT_BAR: readonly string[] = SECTIONS.filter((s) => s.bottomBar).map((s) => s.id);
+
+/** Разделы в «Ещё»: всё, чего нет в нижней панели (`bar` — id её разделов), по группам. Убранная вниз «Главная» — в «Основном». */
+export function moreGroups(bar: readonly string[] = DEFAULT_BAR): { group: SectionGroup; title: string; items: Section[] }[] {
   return GROUP_ORDER.map((group) => ({
     group,
-    title: GROUP_TITLE[group],
-    items: SECTIONS.filter((s) => s.group === group && !s.bottomBar),
+    title: GROUP_TITLE[group] || 'Основное',
+    items: SECTIONS.filter((s) => s.group === group && !bar.includes(s.id)),
   })).filter((g) => g.items.length > 0);
 }

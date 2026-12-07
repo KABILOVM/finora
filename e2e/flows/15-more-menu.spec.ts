@@ -33,8 +33,11 @@ test.describe('15. Меню «Ещё»', () => {
     await goSection(page, 'Ещё');
     expect(hashOf(page)).toBe('#/more');
     const main = page.getByRole('main');
-    await expect(main.getByRole('link')).toHaveCount(MORE.length);
+    // плитки разделов — в списке; под ним одна ссылка на настройку нижнего меню
+    await expect(main.getByRole('listitem').getByRole('link')).toHaveCount(MORE.length);
     for (const [name] of MORE) await expect(main.getByRole('link', { name, exact: true })).toBeVisible();
+    await expect(main.getByRole('link')).toHaveCount(MORE.length + 1);
+    await expect(main.getByRole('link', { name: 'Настроить нижнее меню' })).toHaveAttribute('href', '#/settings?section=menu');
     // четыре смысловых группы; аналитики здесь нет — она в нижней панели
     await expect(main.getByRole('heading', { level: 2 })).toHaveText(['Деньги', 'Планирование', 'Инструменты', 'Приложение']);
     await expect(main.getByRole('link', { name: 'Аналитика', exact: true })).toHaveCount(0);
