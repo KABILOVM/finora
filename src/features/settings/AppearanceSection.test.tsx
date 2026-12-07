@@ -1,11 +1,12 @@
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, user } from '@/components/testUtils';
+import { act, render, screen, user } from '@/components/testUtils';
+import { readSnowQuality, SNOW_TIER_EVENT } from '@/theme';
 import { AppearanceSection } from './AppearanceSection';
 
 const reset = () => {
   localStorage.clear();
-  for (const a of ['data-theme', 'data-accent', 'data-skin', 'data-look', 'data-fx', 'style']) document.documentElement.removeAttribute(a);
+  for (const a of ['data-theme', 'data-accent', 'data-skin', 'data-look', 'data-fx', 'data-snow-tier', 'style']) document.documentElement.removeAttribute(a);
   document.head.innerHTML = '';
 };
 beforeEach(reset);
@@ -91,5 +92,27 @@ describe('«Оформление»: образ и цвет акцента', () =
     expect(screen.queryByRole('group', { name: 'Сезонные эффекты' })).toBeNull();
     await user.click(screen.getByRole('switch', { name: 'Живой фон и эффекты' }));
     expect(screen.getByRole('group', { name: 'Сезонные эффекты' })).toBeInTheDocument();
+  });
+
+  it('«Качество снега»: четыре режима, по умолчанию «Авто»; выбор запоминается; без эффектов выбора нет', async () => {
+    open();
+    const group = screen.getByRole('group', { name: 'Качество снега' });
+    const chips = Array.from(group.querySelectorAll('button'));
+    expect(chips.map((b) => b.textContent?.trim())).toEqual(['Авто', 'Лёгкий', 'Живой', 'Кино']);
+    expect(chips[0]!.getAttribute('aria-pressed')).toBe('true');
+    await user.click(chips[3]!);
+    expect(readSnowQuality()).toBe('cinema');
+    await user.click(screen.getByRole('switch', { name: 'Живой фон и эффекты' }));
+    expect(screen.queryByRole('group', { name: 'Качество снега' })).toBeNull();
+  });
+
+  it('«Авто» и снег идёт — подпись говорит, какой режим выбран сейчас', () => {
+    open();
+    expect(document.body.textContent).not.toContain('Сейчас — ');
+    act(() => {
+      document.documentElement.setAttribute('data-snow-tier', 'live');
+      window.dispatchEvent(new Event(SNOW_TIER_EVENT));
+    });
+    expect(document.body.textContent).toContain('Сейчас — Живой');
   });
 });
