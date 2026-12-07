@@ -20,6 +20,11 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: '0.17.1',
+    date: '2026-12-07',
+    items: [{ icon: '❄️', text: 'Крупные хлопья у самого экрана больше не похожи на пузыри: теперь это мягкие размытые снежинки, как на фото снегопада.' }],
+  },
+  {
     version: '0.17.0',
     date: '2026-12-07',
     items: [

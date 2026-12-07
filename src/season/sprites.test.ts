@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { capSparkles, COLUMN, makeCap } from './pile';
-import { particleSprites, snowSprites } from './sprites';
+import { BOKEH_STOPS, particleSprites, snowSprites } from './sprites';
 import { fakeCanvas } from './testCanvas';
 
 
@@ -21,6 +21,15 @@ describe('картинки снега', () => {
     for (const f of s.flakes) expect(f.half).toBeGreaterThanOrEqual(f.r);
     expect(s.bokeh).not.toBeNull();
     expect(s.haze).not.toBeNull();
+  });
+
+  it('крупный размытый хлопок — мягкий диск, а не пузырь: к краю он не ярче, чем в середине', () => {
+    expect(BOKEH_STOPS[0]![0]).toBe(0);
+    expect(BOKEH_STOPS[BOKEH_STOPS.length - 1]).toEqual([1, 0]);
+    for (let i = 1; i < BOKEH_STOPS.length; i++) {
+      expect(BOKEH_STOPS[i]![0]).toBeGreaterThan(BOKEH_STOPS[i - 1]![0]);
+      expect(BOKEH_STOPS[i]![1]).toBeLessThanOrEqual(BOKEH_STOPS[i - 1]![1]);
+    }
   });
 
   it('у метели вдобавок два штриха по ветру (не вращаются)', () => {

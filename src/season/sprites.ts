@@ -220,12 +220,20 @@ function dendrite(ctx: Ctx, r: number, color: string, rnd: Rng): void {
 }
 
 /** Боке: хлопье у самого экрана, не в фокусе — большой мягкий прозрачный диск с чуть более ярким краем (как у объектива). */
+/**
+ * Как гаснет крупный размытый хлопок от середины к краю: [доля радиуса, доля яркости]. Мягкий диск, ярче всего в середине: светлый
+ * ободок превращал его в мыльный пузырь.
+ */
+export const BOKEH_STOPS: readonly (readonly [number, number])[] = [
+  [0, 1],
+  [0.4, 0.85],
+  [0.75, 0.4],
+  [1, 0],
+];
+
 function bokeh(ctx: Ctx, r: number, color: string, alpha: number): void {
   const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
-  g.addColorStop(0, rgb(color, alpha * 0.55));
-  g.addColorStop(0.72, rgb(color, alpha * 0.7));
-  g.addColorStop(0.9, rgb(color, alpha));
-  g.addColorStop(1, rgb(color, 0));
+  for (const [at, k] of BOKEH_STOPS) g.addColorStop(at, rgb(color, alpha * k));
   ctx.fillStyle = g;
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, Math.PI * 2);
@@ -262,7 +270,7 @@ export function snowSprites(season: 'winter' | 'blizzard', dark: boolean, dpr: n
   }
   return {
     flakes: list.filter((s): s is Sprite => s !== null),
-    bokeh: sprite(16, 16, dpr, 1, 1, false, (c) => bokeh(c, 16, dark ? '236 244 255' : '150 184 236', dark ? 0.32 : 0.4)),
+    bokeh: sprite(16, 16, dpr, 1, 1, false, (c) => bokeh(c, 16, dark ? '236 244 255' : '150 184 236', dark ? 0.24 : 0.3)),
     haze: sprite(4, 2, dpr, 1, 1, false, (c) => softDot(c, 2, core, rim, rimAlpha * 0.6)),
   };
 }
