@@ -75,6 +75,32 @@ export function capFill(cap: Cap, fraction: number, rnd: () => number): void {
   }
 }
 
+/** Искорка на сугробе: `x` — px от левого края блока, `depth` — насколько ниже верхушки снега (доля его высоты, 0…1). */
+export interface Sparkle {
+  x: number;
+  depth: number;
+}
+
+/**
+ * Где на сугробе блестят искорки: примерно по одной на 40 px ширины, только там, где снега больше 3 px. Места зависят только от `seed`
+ * блока: при перерисовке искорки не прыгают.
+ */
+export function capSparkles(cap: Cap, seed: number): Sparkle[] {
+  const per = Math.round(40 / COLUMN);
+  const out: Sparkle[] = [];
+  let a = Math.floor(seed * 9973) >>> 0;
+  const rnd = () => {
+    a = (Math.imul(a, 1664525) + 1013904223) >>> 0;
+    return a / 4294967296;
+  };
+  for (let from = 0; from < cap.h.length; from += per) {
+    const i = Math.min(cap.h.length - 1, from + Math.floor(rnd() * per));
+    const depth = 0.15 + rnd() * 0.6;
+    if (cap.h[i]! > 3) out.push({ x: (i + 0.5) * COLUMN, depth });
+  }
+  return out;
+}
+
 /** Насколько контур скруглённого угла радиуса `r` ниже верхнего края блока на расстоянии `d` от боковой стороны, px. */
 export function cornerDrop(d: number, r: number): number {
   if (r <= 0 || d >= r) return 0;

@@ -1,4 +1,4 @@
-import { accentCorner, capClear, capFill, capLand, capVolume, COLUMN, cornerDrop, makeCap, makeScatter, particleCount, scatterLand, shiftClock, usableLedge, type Cap, type Scatter } from './pile';
+import { accentCorner, capClear, capFill, capLand, capSparkles, capVolume, COLUMN, cornerDrop, makeCap, makeScatter, particleCount, scatterLand, shiftClock, usableLedge, type Cap, type Scatter } from './pile';
 import { CAP_HEIGHT, SCATTER_MAX, SCATTER_SPACING, SEASON_PRESETS } from './presets';
 import type { SeasonKind } from './season';
 import { ACCENT_SIZE, accentSprite, paintSprout, particleSprites, type Sprite } from './sprites';
@@ -145,6 +145,32 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
   let scrolled = false;
 
   const snap = (v: number): number => Math.round(v * dpr) / dpr;
+
+  /** Шум 32×32 для зернистости сугроба: рисуется один раз (до смены темы или плотности точек). */
+  let grain: { key: string; pattern: CanvasPattern | null } | null = null;
+  const grainPattern = (g: CanvasRenderingContext2D): CanvasPattern | null => {
+    const key = `${dark}|${dpr}`;
+    if (grain?.key === key) return grain.pattern;
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 32;
+    const ctx = c.getContext('2d');
+    let pattern: CanvasPattern | null = null;
+    if (ctx) {
+      const img = ctx.createImageData(32, 32);
+      for (let i = 0; i < img.data.length; i += 4) {
+        const v = Math.random() < 0.5 ? 255 : dark ? 120 : 150;
+        img.data[i] = v;
+        img.data[i + 1] = v;
+        img.data[i + 2] = 255;
+        img.data[i + 3] = Math.random() < 0.35 ? 255 : 0;
+      }
+      ctx.putImageData(img, 0, 0);
+      pattern = g.createPattern(c, 'repeat');
+    }
+    grain = { key, pattern };
+    return pattern;
+  };
 
   const pickSprite = (): number => {
     let t = Math.random() * weights;
@@ -402,7 +428,8 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
   const drawCap = (g: CanvasRenderingContext2D, l: Ledge, cap: Cap) => {
     const n = cap.h.length;
     const xAt = (i: number): number => Math.min(l.width, (i + 0.5) * COLUMN);
-    const lip = (i: number): number => Math.min(3.4, cap.h[i]! * 0.4) * (0.55 + 0.45 * Math.sin(i * 0.9 + l.seed));
+    // козырёк: снег свисает с края блока неровно, у глубокого сугроба сильнее
+    const lip = (i: number): number => Math.min(4.2, cap.h[i]! * 0.45) * (0.55 + 0.45 * Math.sin(i * 0.9 + l.seed));
     g.beginPath();
     let any = false;
     // сугроб — один или несколько кусков: там, где снега нет (у скруглённых углов, после стряхивания), контур не ведём
@@ -442,11 +469,18 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
       from = to;
     }
     if (!any) return;
+    // мягкая голубая тень на карточке под сугробом (снег отбрасывает рассеянную тень), потом чёткая — отделяет снег от светлого фона
+    g.fillStyle = dark ? 'rgb(10 14 24)' : 'rgb(236 242 252)';
+    g.shadowColor = dark ? 'rgb(0 0 0 / 0.45)' : 'rgb(70 110 180 / 0.3)';
+    g.shadowBlur = 8;
+    g.shadowOffsetY = 3;
+    g.fill();
+    // снег освещён сверху: верхушка белая, к низу — голубая тень
     const fill = g.createLinearGradient(0, RISE - CAP_HEIGHT, 0, RISE + SINK);
     fill.addColorStop(0, dark ? 'rgb(252 253 255)' : 'rgb(255 255 255)');
-    fill.addColorStop(1, dark ? 'rgb(196 214 244)' : 'rgb(204 221 246)');
+    fill.addColorStop(0.55, dark ? 'rgb(232 240 255)' : 'rgb(238 245 255)');
+    fill.addColorStop(1, dark ? 'rgb(178 200 240)' : 'rgb(190 210 242)');
     g.fillStyle = fill;
-    // тень отделяет белый снег от светлой карточки и от фона
     g.shadowColor = dark ? 'rgb(0 0 0 / 0.4)' : 'rgb(56 92 150 / 0.45)';
     g.shadowBlur = 3;
     g.shadowOffsetY = 1;
@@ -454,11 +488,36 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
     g.shadowColor = 'transparent';
     g.shadowBlur = 0;
     g.shadowOffsetY = 0;
+    // зернистость: снег не пластик
+    const grain = grainPattern(g);
+    if (grain) {
+      g.save();
+      g.clip();
+      g.globalAlpha = dark ? 0.1 : 0.07;
+      g.fillStyle = grain;
+      g.fillRect(0, 0, PAD * 2 + l.width, RISE + SINK);
+      g.restore();
+    }
     if (!dark) {
       g.strokeStyle = 'rgb(120 156 210 / 0.45)';
       g.lineWidth = 0.8;
       g.stroke();
     }
+    // искорки: крошечные четырёхлучевые звёздочки на тех же местах при каждой перерисовке
+    g.strokeStyle = dark ? 'rgb(255 255 255 / 0.95)' : 'rgb(255 255 255 / 0.98)';
+    g.lineWidth = 0.7;
+    g.lineCap = 'round';
+    g.beginPath();
+    for (const sp of capSparkles(cap, l.seed)) {
+      const i = Math.min(cap.h.length - 1, Math.floor(sp.x / COLUMN));
+      const x = PAD + sp.x;
+      const y = baseAt(l, sp.x) - cap.h[i]! * (1 - sp.depth);
+      g.moveTo(x - 1.6, y);
+      g.lineTo(x + 1.6, y);
+      g.moveTo(x, y - 1.6);
+      g.lineTo(x, y + 1.6);
+    }
+    g.stroke();
   };
 
   const drawScatter = (g: CanvasRenderingContext2D, l: Ledge, scatter: Scatter) => {
