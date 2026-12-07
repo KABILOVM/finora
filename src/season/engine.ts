@@ -1,8 +1,10 @@
 import { accentCorner, capClear, capFill, capLand, capSparkles, capVolume, COLUMN, cornerDrop, makeCap, makeScatter, scatterLand, usableLedge, type Cap, type Scatter } from './pile';
 import { CAP_HEIGHT, SCATTER_MAX, SCATTER_SPACING, SEASON_PRESETS } from './presets';
-import type { SeasonKind } from './season';
+import { SNOW_TIER_EVENT } from '@/theme';
+import { isSnowSeason, type SeasonKind, type SnowQuality, type SnowTier } from './season';
+import { afterDemotion, afterStable, lower, readHints, readMemo, resolveTier, writeMemo, type Resolved } from './snow/tier';
 import { createLiteSky } from './sky/lite';
-import type { Lander, Sky } from './sky/types';
+import type { Lander, Sky, SkyCtx } from './sky/types';
 import { ACCENT_SIZE, accentSprite, paintSprout, particleSprites, type Sprite } from './sprites';
 
 /**
@@ -84,7 +86,7 @@ function isDark(): boolean {
  * Запускает сезон `season`: `sky` — слой во весь экран для падающих частиц, `ground` — пустой слой в координатах страницы для
  * лежащего на блоках. Возвращает функцию остановки, которая убирает за собой всё созданное.
  */
-export function startSeason(sky: HTMLElement, ground: HTMLElement, season: SeasonKind): () => void {
+export function startSeason(sky: HTMLElement, ground: HTMLElement, season: SeasonKind, quality: SnowQuality = 'auto'): () => void {
   // без Web Animations (очень старый браузер, тестовая среда) эффекта нет: это украшение, а не функция
   if (typeof sky.animate !== 'function') return () => undefined;
   const preset = SEASON_PRESETS[season];
@@ -186,9 +188,77 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
       rebuildSprites();
     }
     if (flight) flight.resize(w, h, dpr);
-    else flight = createLiteSky({ host: sky, preset, season, w, h, dpr, dark, fps: 60 });
+    else flight = createLiteSky(skyCtx());
     needSurvey = true;
     follow(300);
+  };
+
+  /* ───────────── Режим снега ───────────── */
+
+  /**
+   * У снега три режима (src/season/snow/tier.ts): сразу идёт «Лёгкий», а «Живой» и «Кино» грузятся отдельными файлами и подменяют его,
+   * когда загрузятся. Если они не успевают рисовать («Авто») или потеряли WebGL — режим понижается на ходу.
+   */
+  const snow = isSnowSeason(season);
+  let alive = true;
+  /** Номер последней смены неба: загрузка, которую обогнала новая смена или остановка, ничего не создаёт. */
+  let swap = 0;
+  let resolved: Resolved | null = null;
+  let stableTimer = 0;
+  const skyCtx = (): SkyCtx => ({ host: sky, preset, season, w, h, dpr, dark, fps: resolved?.fps ?? 60 });
+
+  /** Какое небо сейчас идёт. */
+  let current: SnowTier = 'lite';
+  const markTier = (tier: SnowTier | null) => {
+    if (tier) current = tier;
+    const root = document.documentElement;
+    if (tier) root.setAttribute('data-snow-tier', tier);
+    else root.removeAttribute('data-snow-tier');
+    window.dispatchEvent(new Event(SNOW_TIER_EVENT));
+  };
+
+  const replaceSky = (next: Sky) => {
+    flight?.stop();
+    flight = next;
+    if (document.hidden) next.pause();
+  };
+
+  const onDemote = (tier: SnowTier, reason: 'slow' | 'lost') => {
+    if (!alive) return;
+    if (reason === 'lost') {
+      void switchTo(tier === 'cinema' ? 'live' : 'lite');
+      return;
+    }
+    // ручной выбор человек сделал сам: не трогаем
+    if (!resolved?.auto) return;
+    writeMemo(afterDemotion(readMemo(), tier, Date.now()));
+    void switchTo(lower(tier));
+  };
+
+  async function switchTo(tier: SnowTier): Promise<void> {
+    const mine = ++swap;
+    window.clearTimeout(stableTimer);
+    if (tier === 'lite') {
+      if (flight && current !== 'lite') replaceSky(createLiteSky(skyCtx()));
+      markTier('lite');
+      return;
+    }
+    const next = tier === 'live' ? (await import('./sky/canvas2d')).createLiveSky : (await import('./sky/webgl')).createCinemaSky;
+    if (!alive || mine !== swap) return;
+    const made = next(skyCtx());
+    made.onDemote = (reason) => onDemote(tier, reason);
+    replaceSky(made);
+    markTier(tier);
+    // минута без тормозов в «Авто» прерывает серию понижений с этого режима
+    if (resolved?.auto) stableTimer = window.setTimeout(() => writeMemo(afterStable(readMemo(), tier)), 60_000);
+  }
+
+  const chooseTier = async () => {
+    markTier('lite');
+    const hints = await readHints();
+    if (!alive) return;
+    resolved = resolveTier(quality, hints, readMemo(), Date.now());
+    if (resolved.tier !== 'lite') await switchTo(resolved.tier);
   };
 
   /* ───────────── Блоки ───────────── */
@@ -801,6 +871,7 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
 
   resize();
   start();
+  if (snow) void chooseTier();
   window.addEventListener('resize', resize);
   window.addEventListener('scroll', onScroll, { passive: true });
   document.addEventListener('visibilitychange', onVisibility);
@@ -821,6 +892,10 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
     window.removeEventListener('finora-theme-change', onTheme);
     document.removeEventListener('pointerdown', onDown, { capture: true });
     document.removeEventListener('pointerup', onUp, { capture: true });
+    alive = false;
+    swap++;
+    window.clearTimeout(stableTimer);
+    if (snow) markTier(null);
     flight?.stop();
     flight = null;
     ledges.clear();

@@ -74,7 +74,7 @@ describe('«Кино» на WebGL', () => {
     const n = draws[2]![2] as number;
     expect(n % 6).toBe(0);
     // частиц много — «Кино» в разы гуще «Лёгкого», а на блоки ложится столько же
-    expect(n / 6).toBeGreaterThan(particleCount(SEASON_PRESETS.winter.count, 390, 844) * 20);
+    expect(n / 6).toBeGreaterThan(particleCount(SEASON_PRESETS.winter.count, 390, 844) * 12);
     expect(sky.landers()).toHaveLength(particleCount(SEASON_PRESETS.winter.count, 390, 844));
     sky.stop();
   });

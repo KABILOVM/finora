@@ -6,6 +6,9 @@ import { SeasonHost } from './SeasonHost';
 
 // погода берётся из хранилища города; здесь её подставляет тест
 const weather = vi.hoisted(() => ({ code: null as number | null | undefined }));
+// движок снега в jsdom всё равно не запускается (нет Web Animations); здесь проверяем только, с чем его зовут
+const engine = vi.hoisted(() => ({ startSeason: vi.fn(() => () => undefined) }));
+vi.mock('./engine', () => engine);
 vi.mock('./useWeatherCode', () => ({ useWeatherCode: () => weather.code }));
 
 const html = document.documentElement;
@@ -53,6 +56,23 @@ describe('режим снега хранится на устройстве', () 
     expect(localStorage.getItem('finora-snow')).toBeNull();
     localStorage.setItem('finora-snow', 'ultra');
     expect(readSnowQuality()).toBe('auto');
+  });
+});
+
+describe('режим снега доходит до движка', () => {
+  it('смена режима в настройках перезапускает снег в новом режиме', async () => {
+    const start = engine.startSeason;
+    start.mockClear();
+    act(() => saveSkinPref('classic'));
+    act(() => saveSeasonPref('winter'));
+    render(<SeasonHost />);
+    // дата в этих тестах заморожена, а waitFor считает время по дате: ждём ленивую загрузку слоя сами
+    const flush = () => act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+    await flush();
+    expect(start).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'winter', 'auto');
+    act(() => saveSnowQuality('live'));
+    await flush();
+    expect(start).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), 'winter', 'live');
   });
 });
 

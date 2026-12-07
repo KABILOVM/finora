@@ -10,8 +10,8 @@ import type { Sky, SkyCtx } from './types';
  *  — край кома неровный (шум по углу), у пластинок вспыхивает блик при повороте.
  */
 
-/** Во сколько раз частиц больше, чем ложится на блоки (~1200 на экран телефона). */
-const MULT = 28;
+/** Во сколько раз частиц больше, чем ложится на блоки (~650 на экран телефона: гуще — и текст под снегом читается хуже). */
+const MULT = 16;
 /** Вершина: x, y (px), u, v (−1…1 внутри квадрата), альфа, размытие (0 — резко, 1 — боке), зерно формы. */
 const FLOATS = 7;
 
@@ -44,9 +44,9 @@ varying float vBlur;
 varying float vSeed;
 void main() {
   float a = atan(vUv.y, vUv.x);
-  // неровный край кома: у резких хлопьев заметнее, у размытых пропадает
-  float d = length(vUv) * (1.0 + (0.13 * sin(a * 5.0 + vSeed) + 0.07 * sin(a * 3.0 - vSeed * 2.3)) * (1.0 - vBlur));
-  float soft = mix(0.35, 0.9, vBlur);
+  // чуть неровный край кома: у резких хлопьев заметнее, у размытых пропадает
+  float d = length(vUv) * (1.0 + (0.05 * sin(a * 5.0 + vSeed) + 0.035 * sin(a * 3.0 - vSeed * 2.3)) * (1.0 - vBlur));
+  float soft = mix(0.6, 0.95, vBlur);
   float body = 1.0 - smoothstep(1.0 - soft, 1.0, d);
   // боке: середина прозрачнее, край ярче
   float ring = smoothstep(0.55, 0.88, d) * (1.0 - smoothstep(0.88, 1.0, d));
@@ -146,7 +146,7 @@ export const webglRenderer: MakeRenderer = (canvas, ctx) => {
       for (let i = 0; i < n; i++) {
         const kind = p.kind[i]!;
         const z = p.z[i]!;
-        const rad = kind === 2 ? p.size[i]! : p.size[i]! * (kind === 0 ? 1.8 : 1.6);
+        const rad = kind === 2 ? p.size[i]! : p.size[i]! * (kind === 0 ? 1.8 : 1.35);
         const blur = kind === 2 ? 1 : Math.min(1, Math.abs(z - 0.5) * 2);
         // размытие в движении: вдоль скорости квадрат длиннее, яркость делится на вытяжение
         const vx = p.vx[i]!;
@@ -159,7 +159,9 @@ export const webglRenderer: MakeRenderer = (canvas, ctx) => {
         const px = (-vy / speed) * rad;
         const py = (vx / speed) * rad;
         const turn = KINDS[p.sprite[i]!]?.turn && kind === 1;
-        const alpha = (p.alpha[i]! * (turn ? glint(p.angle[i]!) : 1)) / stretch;
+        // хлопья не в фокусе — бледнее: резкий средний план читается, остальное — объём
+        const focus = kind === 1 ? 0.5 + 0.5 * (1 - blur) : 1;
+        const alpha = (p.alpha[i]! * focus * (turn ? glint(p.angle[i]!) : 1)) / stretch;
         const cx = p.x[i]!;
         const cy = p.y[i]!;
         const seed = (i * 1.618) % 6.283;
