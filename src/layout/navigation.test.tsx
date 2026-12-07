@@ -110,7 +110,7 @@ describe('переходы из страницы «Ещё»', () => {
   it('в «Ещё» двенадцать пунктов в четырёх группах: всё, чего нет в нижней панели (аналитика там есть)', async () => {
     renderAt('/more');
     await findByRole('heading', { name: 'Ещё', level: 1 });
-    const links = screen.getAllByRole('link').filter((a) => screen.getByRole('main').contains(a));
+    const links = screen.getAllByRole('link').filter((a) => screen.getByRole('main').contains(a) && a.closest('li'));
     expect(links).toHaveLength(12);
     expect(links.map((a) => a.textContent)).not.toContain('Аналитика');
   });
@@ -156,6 +156,30 @@ describe('новые разделы', () => {
     await findByRole('heading', { name: 'Бюджеты', level: 1 });
     await user.click(linkIn(bottomNav(), 'Ещё'));
     expect(await findByRole('heading', { name: 'Ещё', level: 1 })).toBeInTheDocument();
+  });
+});
+
+describe('свои кнопки нижней панели', () => {
+  afterEach(() => localStorage.clear());
+
+  it('из «Ещё» можно перейти к настройке меню: «Настройки» открываются на блоке «Нижнее меню»', async () => {
+    renderAt('/more');
+    await findByRole('heading', { name: 'Ещё', level: 1 });
+    await user.click(screen.getByRole('link', { name: 'Настроить нижнее меню' }));
+    expect(await findByRole('heading', { name: 'Нижнее меню' })).toBeInTheDocument();
+    expect(document.getElementById('settings-menu')?.contains(screen.getByRole('heading', { name: 'Нижнее меню' }))).toBe(true);
+  });
+
+  it('выбранные в настройках разделы стоят внизу, «Ещё» — последним и горит на убранных', async () => {
+    localStorage.setItem('finora-nav-bar', 'wallets,debts,budgets');
+    renderAt('/');
+    await findByRole('heading', { name: 'Главная', level: 1 });
+    const labels = Array.from(bottomNav().querySelectorAll('a.nav-item')).map((a) => a.textContent);
+    expect(labels).toEqual(['Кошельки', 'Долги', 'Бюджеты', 'Ещё']);
+    expect(current(bottomNav())).toEqual(['Ещё']);
+    await user.click(linkIn(bottomNav(), 'Долги'));
+    await findByRole('heading', { name: 'Долги', level: 1 });
+    await waitFor(() => expect(current(bottomNav())).toEqual(['Долги']));
   });
 });
 

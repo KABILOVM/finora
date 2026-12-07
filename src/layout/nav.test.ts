@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isInSection, isNavActive, MORE_SECTIONS, PHONE_ITEMS, SIDE_ITEMS } from './nav';
+import { isInSection, isNavActive, MORE_SECTIONS, PHONE_ITEMS, phoneItems, SIDE_ITEMS } from './nav';
 
 const item = (to: string) => {
   const found = [...PHONE_ITEMS, ...SIDE_ITEMS].find((i) => i.to === to);
@@ -43,6 +43,21 @@ describe('isNavActive: нижняя панель телефона', () => {
     expect(isNavActive(item('/analytics'), '/wallets', 'phone')).toBe(false);
     expect(isNavActive(item('/more'), '/wallets', 'phone')).toBe(true);
     expect(isNavActive(item('/more'), '/analytics', 'phone')).toBe(false);
+  });
+});
+
+describe('свои кнопки нижней панели', () => {
+  const items = phoneItems(['wallets', 'debts', 'budgets']);
+  const more = items.find((i) => i.to === '/more')!;
+
+  it('три выбранных раздела в выбранном порядке и «Ещё» последним', () => {
+    expect(items.map((i) => i.label)).toEqual(['Кошельки', 'Долги', 'Бюджеты', 'Ещё']);
+  });
+  it('«Ещё» горит на разделах, убранных из панели (и на «Главной»), но не на вынесенных вниз', () => {
+    expect(isNavActive(more, '/', 'phone')).toBe(true);
+    expect(isNavActive(more, '/transactions', 'phone')).toBe(true);
+    expect(isNavActive(more, '/wallets', 'phone')).toBe(false);
+    expect(isNavActive(items[0]!, '/wallets/abc', 'phone')).toBe(true);
   });
 });
 

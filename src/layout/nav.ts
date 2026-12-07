@@ -1,5 +1,5 @@
 import { useLocation, type Location } from 'react-router-dom';
-import { MORE_PATH, MORE_TITLE, SECTIONS, type Section, type SectionGroup } from '@/app/sections';
+import { DEFAULT_BAR, MORE_PATH, MORE_TITLE, SECTIONS, type Section, type SectionGroup } from '@/app/sections';
 import type { IconName } from '@/components/Icon';
 import type { IsoDate, TxKind } from '@/domain/types';
 import type { TxPrefill } from '@/features/transactions/prefill';
@@ -26,16 +26,23 @@ const toItem = (s: Section): NavItem => ({
   ...(s.path === '/' ? { end: true } : {}),
 });
 
-/** Разделы, которые на телефоне лежат за пунктом «Ещё»: там он остаётся подсвеченным (в том числе внутри «Настроек»). */
-export const MORE_SECTIONS: readonly string[] = [MORE_PATH, ...SECTIONS.filter((s) => !s.bottomBar).map((s) => s.path)];
-
-const MORE_ITEM: NavItem = { to: MORE_PATH, label: MORE_TITLE, icon: 'more', group: 'more', phoneActiveOn: MORE_SECTIONS };
+/** Разделы, которые на телефоне лежат за пунктом «Ещё» (`bar` — id разделов нижней панели): там он остаётся подсвеченным. */
+export function moreSections(bar: readonly string[]): string[] {
+  return [MORE_PATH, ...SECTIONS.filter((s) => !bar.includes(s.id)).map((s) => s.path)];
+}
 
 /**
- * Нижняя панель телефона: разделы с bottomBar из реестра и «Ещё». «+» (добавить операцию) вставляется между вторым и третьим
- * пунктом, поэтому пунктов ровно четыре.
+ * Нижняя панель телефона: три раздела (`bar` — их id по порядку, свои или по умолчанию) и «Ещё». «+» (добавить операцию)
+ * вставляется между вторым и третьим пунктом, поэтому пунктов ровно четыре.
  */
-export const PHONE_ITEMS: readonly NavItem[] = [...SECTIONS.filter((s) => s.bottomBar).map(toItem), MORE_ITEM];
+export function phoneItems(bar: readonly string[]): NavItem[] {
+  const chosen = bar.map((id) => SECTIONS.find((s) => s.id === id)).filter((s): s is Section => s !== undefined);
+  return [...chosen.map(toItem), { to: MORE_PATH, label: MORE_TITLE, icon: 'more', group: 'more', phoneActiveOn: moreSections(bar) }];
+}
+
+/** Панель по умолчанию (Главная, Операции, Аналитика, Ещё) и разделы за её «Ещё». */
+export const MORE_SECTIONS: readonly string[] = moreSections(DEFAULT_BAR);
+export const PHONE_ITEMS: readonly NavItem[] = phoneItems(DEFAULT_BAR);
 
 /**
  * Боковая панель ПК: группы из реестра. Основная (без заголовка) сверху, потом «Деньги», «Планирование», «Инструменты»; «Настройки»

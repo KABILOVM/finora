@@ -11,6 +11,7 @@ import { WhatsNewSheet } from '@/features/whatsnew/WhatsNewSheet';
 import { useSyncEnabled, useSyncStatus } from '@/sync/syncContext';
 import { version } from '../../../package.json';
 import { AppearanceSection } from './AppearanceSection';
+import { NavBarSection } from './NavBarSection';
 import { AccountSection } from './AccountSection';
 import { AppLockSection } from './AppLockSection';
 import { BackupSection } from './BackupSection';
@@ -38,11 +39,11 @@ function Block({ id, children }: { id: string; children: ReactNode }) {
 }
 
 /** Адреса блоков в `?section=`. */
-export const SETTINGS_BLOCKS = ['account', 'security', 'accounting', 'data', 'appearance', 'about'] as const;
+export const SETTINGS_BLOCKS = ['account', 'security', 'accounting', 'data', 'appearance', 'menu', 'about'] as const;
 
 /**
  * Настройки: только то, чем человек пользуется. Блоки по порядку: аккаунт → безопасность и уведомления → учёт (валюта, курсы) →
- * данные (копия) → оформление (и вход в настройку главного экрана) → о приложении. Синхронизация показывается сверху только когда с ней что-то не так.
+ * данные (копия) → оформление (и вход в настройку главного экрана) → нижнее меню → о приложении. Синхронизация показывается сверху только когда с ней что-то не так.
  */
 export default function SettingsPage() {
   const [news, setNews] = useState(false);
@@ -95,6 +96,10 @@ export default function SettingsPage() {
             <Icon name="chevron" size={18} className="shrink-0 text-muted" />
           </Link>
         </Card>
+      </Block>
+
+      <Block id="menu">
+        <NavBarSection />
       </Block>
 
       <Block id="about">

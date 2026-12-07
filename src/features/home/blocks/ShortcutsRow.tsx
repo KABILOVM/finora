@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Icon } from '@/components/Icon';
 import { moreGroups } from '@/app/sections';
+import { useNavBar } from '@/layout/navBar';
 
 /**
  * Блок «Разделы» на «Главной» (по умолчанию скрыт, включается в настройке главной): лента ссылок на разделы, которых нет в
@@ -8,7 +9,8 @@ import { moreGroups } from '@/app/sections';
  * общего реестра разделов, поэтому новый раздел появляется здесь сам.
  */
 export default function ShortcutsRow() {
-  const sections = moreGroups().flatMap((g) => g.items);
+  const [bar] = useNavBar();
+  const sections = moreGroups(bar).flatMap((g) => g.items);
   return (
     <section aria-labelledby="home-shortcuts" data-testid="home-shortcuts" className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2 px-1">

@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { SectionHeader } from '@/components/SectionHeader';
 import { cn } from '@/lib/cn';
 import { useAttention } from '@/features/home/useAttention';
+import { useNavBar } from '@/layout/navBar';
 import type { AttentionItem } from '@/features/home/attention';
 
 /** Строка статуса справа — это текст из «Требует внимания» на «Главной»: тот же источник, те же слова. */
@@ -35,13 +36,17 @@ function Tile({ section, status }: { section: Section; status: AttentionItem | u
   );
 }
 
-/** «Ещё»: разделы, которым не хватило места в нижней панели, по смысловым группам, плитками в две колонки; на плитке — статус «Требует внимания». */
+/**
+ * «Ещё»: разделы, которым не хватило места в нижней панели, по смысловым группам, плитками в две колонки; на плитке — статус «Требует
+ * внимания». Внизу — вход в настройку нижнего меню (какие разделы вынести вниз).
+ */
 export default function MorePage() {
   const attention = useAttention();
+  const [bar] = useNavBar();
   return (
     <>
       <PageHeader title="Ещё" />
-      {moreGroups().map((g) => (
+      {moreGroups(bar).map((g) => (
         <section key={g.group} aria-labelledby={`more-${g.group}`} className="mb-6">
           <SectionHeader id={`more-${g.group}`}>{g.title}</SectionHeader>
           <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
@@ -53,6 +58,13 @@ export default function MorePage() {
           </ul>
         </section>
       ))}
+      <Link
+        to="/settings?section=menu"
+        className="mx-auto mb-2 flex min-h-[44px] w-fit items-center gap-2 rounded-lg px-3 text-sm font-semibold text-brand hover:bg-brand/10"
+      >
+        <Icon name="sliders" size={18} />
+        Настроить нижнее меню
+      </Link>
     </>
   );
 }
