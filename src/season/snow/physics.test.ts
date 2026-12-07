@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SEASON_PRESETS } from '../presets';
 import { bakePath, curl, envFor, gust, mulberry32, noise3, step, terminalVelocity, type Body, type SnowEnv } from './physics';
 
 const calm: SnowEnv = { vy: [30, 60], wind: 0, gustPx: 0, turbulence: 0, flutter: 0, h: 800, seed: 1 };
