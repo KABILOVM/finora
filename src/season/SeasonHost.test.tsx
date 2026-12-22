@@ -1,13 +1,14 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, waitFor } from '@/components/testUtils';
+import { act, render, screen, waitFor } from '@/components/testUtils';
 import { SceneHost } from '@/scene/SceneHost';
 import { readSeasonPref, readSnowQuality, saveFxPref, saveSeasonPref, saveSkinPref, saveSnowQuality } from '@/theme';
+import { launchSalute } from './salute';
 import { SeasonHost } from './SeasonHost';
 
 // погода берётся из хранилища города; здесь её подставляет тест
 const weather = vi.hoisted(() => ({ code: null as number | null | undefined }));
 // движок снега в jsdom всё равно не запускается (нет Web Animations); здесь проверяем только, с чем его зовут
-const engine = vi.hoisted(() => ({ startSeason: vi.fn(() => () => undefined) }));
+const engine = vi.hoisted(() => ({ startSeason: vi.fn(() => () => undefined), isDark: () => false }));
 vi.mock('./engine', () => engine);
 vi.mock('./useWeatherCode', () => ({ useWeatherCode: () => weather.code }));
 // холст частиц образа здесь не проверяется: только его место, чтобы дождаться ленивой загрузки
@@ -155,7 +156,7 @@ describe('слой сезонных эффектов', () => {
   });
 
   it('зимой «Авто» сам заменяет снег образа сезонным: он ложится на блоки', () => {
-    vi.setSystemTime(new Date('2027-01-10T12:00:00'));
+    vi.setSystemTime(new Date('2027-01-20T12:00:00'));
     act(() => saveSkinPref('christmas'));
     render(
       <>
@@ -165,6 +166,32 @@ describe('слой сезонных эффектов', () => {
     );
     expect(layer()?.getAttribute('data-season-layer')).toBe('winter');
     expect(sceneLayer()).toBeNull();
+  });
+
+  it('Новый год: по дате — новогодний снег, слой гирлянды с первого кадра; в дождь остаётся; другой сезон его убирает', () => {
+    vi.setSystemTime(new Date('2026-12-22T12:00:00'));
+    act(() => saveSkinPref('classic'));
+    const view = render(<SeasonHost />);
+    expect(layer()?.getAttribute('data-season-layer')).toBe('newyear');
+    expect(document.querySelector('.festive')).not.toBeNull();
+    view.unmount();
+    expect(document.querySelector('.festive')).toBeNull();
+
+    weather.code = 63;
+    render(<SeasonHost />);
+    expect(layer()?.getAttribute('data-season-layer')).toBe('rain');
+    expect(document.querySelector('.festive')).not.toBeNull();
+    act(() => saveSeasonPref('winter'));
+    expect(document.querySelector('.festive')).toBeNull();
+  });
+
+  it('салют по кнопке — окно, которое закрывается', async () => {
+    vi.setSystemTime(new Date('2026-12-22T12:00:00'));
+    render(<SeasonHost />);
+    act(() => launchSalute());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Салют' })).not.toBeNull());
+    act(() => screen.getByRole('button', { name: 'Закрыть' }).click());
+    expect(screen.queryByRole('dialog', { name: 'Салют' })).toBeNull();
   });
 
   it('летом поверх страницы жара: свечение солнца и волны марева; в другие сезоны её нет', async () => {

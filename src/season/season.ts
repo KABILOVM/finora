@@ -6,12 +6,14 @@
 
 /** Время года. */
 export type CalendarSeason = 'winter' | 'spring' | 'summer' | 'autumn';
-/** Эффект: время года или погода (дождь, ливень, метель). Погода показывается только в режиме «Авто» и по сохранённому прогнозу. */
-export type SeasonKind = CalendarSeason | 'rain' | 'downpour' | 'blizzard';
-/** Выбор человека (Настройки → Оформление): по дате и погоде, один сезон круглый год или выключено. */
-export type SeasonPref = 'auto' | CalendarSeason | 'off';
+/** Эффект: время года, «Новый год» (снег вместе с гирляндой и еловыми ветками) или погода. Погода — только в «Авто», по сохранённому прогнозу. */
+export type SeasonKind = CalendarSeason | 'newyear' | 'rain' | 'downpour' | 'blizzard';
+/** Снежные эффекты: у них физика снега, сугробы и режимы качества. */
+export type SnowSeason = 'winter' | 'newyear' | 'blizzard';
+/** Выбор человека (Настройки → Оформление): по дате и погоде, «Новый год», один сезон круглый год или выключено. */
+export type SeasonPref = 'auto' | 'newyear' | CalendarSeason | 'off';
 
-export const SEASON_PREFS: readonly SeasonPref[] = ['auto', 'winter', 'spring', 'summer', 'autumn', 'off'];
+export const SEASON_PREFS: readonly SeasonPref[] = ['auto', 'newyear', 'winter', 'spring', 'summer', 'autumn', 'off'];
 export const DEFAULT_SEASON_PREF: SeasonPref = 'auto';
 
 export const isSeasonPref = (v: string | null): v is SeasonPref => v !== null && (SEASON_PREFS as readonly string[]).includes(v);
@@ -25,9 +27,6 @@ export type SnowQuality = 'auto' | SnowTier;
 export const SNOW_QUALITIES: readonly SnowQuality[] = ['auto', 'lite', 'live', 'cinema'];
 export const DEFAULT_SNOW_QUALITY: SnowQuality = 'auto';
 export const isSnowQuality = (v: string | null): v is SnowQuality => v !== null && (SNOW_QUALITIES as readonly string[]).includes(v);
-/** Эффект — снег (зима или метель): только у него есть режимы качества. */
-export const isSnowSeason = (s: SeasonKind): boolean => s === 'winter' || s === 'blizzard';
-
 /** Время года по дате: календарные сезоны северного полушария (декабрь–февраль — зима). Берётся местная дата устройства. */
 export function seasonOf(now: Date): CalendarSeason {
   const month = now.getMonth() + 1;
@@ -35,6 +34,27 @@ export function seasonOf(now: Date): CalendarSeason {
   if (month <= 5) return 'spring';
   if (month <= 8) return 'summer';
   return 'autumn';
+}
+
+/** Новогоднее время: с 15 декабря по 10 января включительно, по местной дате устройства. */
+export function isNewYearTime(now: Date): boolean {
+  // день года в виде ММДД, месяцы с нуля: 1115 — 15 декабря, 10 — 10 января
+  const day = now.getMonth() * 100 + now.getDate();
+  return day >= 1115 || day <= 10;
+}
+
+/** Что выбирает «Авто»: погода важнее даты, но слабый снег под Новый год — тот же снегопад, только праздничный. */
+export function autoSeason(now: Date, weather: SeasonKind | null): SeasonKind {
+  if (isNewYearTime(now) && (weather === null || weather === 'winter')) return 'newyear';
+  return weather ?? seasonOf(now);
+}
+
+/**
+ * Показывать ли новогоднее: гирлянду, еловые ветки и кнопку «Запустить салют». Частицам образа они не мешают, поэтому от живого фона
+ * не зависят, и погода их не убирает: в дождь 25 декабря гирлянда остаётся. Сезон, выбранный явно, новогоднее выключает.
+ */
+export function isFestive(i: { pref: SeasonPref; fx: boolean; reduced: boolean; now: Date }): boolean {
+  return i.fx && !i.reduced && (i.pref === 'newyear' || (i.pref === 'auto' && isNewYearTime(i.now)));
 }
 
 /**
@@ -55,6 +75,7 @@ const NO_PARTICLES: readonly string[] = ['none', 'aurora', 'grid', 'lights'];
 /** Частицы образа того же рода, что у эффекта: их эффект заменяет (снег образа зимой ложится на блоки, как сезонный). */
 const SAME_KIND: Readonly<Record<SeasonKind, string | null>> = {
   winter: 'snow',
+  newyear: 'snow',
   spring: 'petals',
   summer: null,
   autumn: 'leaves',
@@ -72,6 +93,6 @@ const SAME_KIND: Readonly<Record<SeasonKind, string | null>> = {
 export function activeSeason(i: { pref: SeasonPref; fx: boolean; reduced: boolean; scene: string; now: Date; weather: SeasonKind | null }): SeasonKind | null {
   if (!i.fx || i.reduced || i.pref === 'off') return null;
   if (i.pref !== 'auto') return i.pref;
-  const want = i.weather ?? seasonOf(i.now);
+  const want = autoSeason(i.now, i.weather);
   return NO_PARTICLES.includes(i.scene) || i.scene === SAME_KIND[want] ? want : null;
 }

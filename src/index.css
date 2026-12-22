@@ -2868,6 +2868,42 @@
   --ac-logo-to: 184 60 207;
   --ac-logo-glyph: 238 236 250;
 }
+/* Новогодняя ночь */
+:root[data-skin='newyear'], [data-skin-scope='newyear'] {
+  --ac-bg-l: 248 241 243;
+  --ac-surface-2-l: 237 222 228;
+  --ac-text-l: 27 7 16;
+  --ac-muted-l: 97 83 89;
+  --ac-border-l: 219 211 213;
+  --ac-border-strong-l: 131 118 123;
+  --ac-brand-l: 122 31 75;
+  --ac-brand-hover-l: 100 25 62;
+  --ac-accent-l: 154 107 20;
+  --ac-hero-l: 20 18 56;
+  --ac-orb-1-l: 202 165 183;
+  --ac-orb-2-l: 215 196 161;
+  --ac-orb-3-l: 249 234 202;
+  --ac-glass-shadow-l: 73 19 45;
+  --ac-bg-d: 15 8 22;
+  --ac-surface-d: 28 22 35;
+  --ac-surface-2-d: 41 35 48;
+  --ac-text-d: 246 239 242;
+  --ac-muted-d: 168 161 168;
+  --ac-border-d: 56 50 62;
+  --ac-border-strong-d: 126 120 128;
+  --ac-brand-d: 188 143 165;
+  --ac-brand-hover-d: 201 165 183;
+  --ac-on-brand-d: 15 8 22;
+  --ac-accent-d: 199 174 126;
+  --ac-hero-from-d: 85 22 52;
+  --ac-hero-d: 13 12 36;
+  --ac-orb-1-d: 63 18 46;
+  --ac-orb-2-d: 78 53 21;
+  --ac-orb-3-d: 94 78 63;
+  --ac-logo-from: 122 31 75;
+  --ac-logo-to: 154 107 20;
+  --ac-logo-glyph: 242 233 237;
+}
 /* Рамазан */
 :root[data-skin='ramadan'], [data-skin-scope='ramadan'] {
   --ac-bg-l: 238 242 250;
@@ -4207,6 +4243,16 @@ html[data-skin='cosmos'] {
   --skin-pattern-size: 38px 38px;
   --skin-line: 185 164 255;
   --skin-art: url('./assets/skins/art/cosmos-hero.webp');
+  --skin-art-content: '';
+  --skin-art-size: auto 76%;
+  --skin-art-pos: right bottom;
+}
+html[data-skin='newyear'] {
+  --skin-head: 'Lora', 'Onest', Georgia, serif;
+  --skin-pattern: radial-gradient(rgb(242 208 138 / 0.55) 1px, transparent 1.5px);
+  --skin-pattern-size: 38px 38px;
+  --skin-line: 242 208 138;
+  --skin-art: url('./assets/skins/art/newyear-hero.webp');
   --skin-art-content: '';
   --skin-art-size: auto 76%;
   --skin-art-pos: right bottom;

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -20 56 40">
+  <defs>
+    <linearGradient id="r" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff5a4d" />
+      <stop offset=".5" stop-color="#dc1f2e" />
+      <stop offset="1" stop-color="#8f0d1f" />
+    </linearGradient>
+    <linearGradient id="f" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" />
+      <stop offset="1" stop-color="#c9d3e6" />
+    </linearGradient>
+    <radialGradient id="p" cx=".36" cy=".3" r=".75">
+      <stop offset="0" stop-color="#fff" />
+      <stop offset="1" stop-color="#bcc8de" />
+    </radialGradient>
+  </defs>
+  <g transform="rotate(-15 18 4)">
+    <!-- тень опушки на плитке -->
+    <path d="M0 9Q19 14 39 9" fill="none" stroke="#1a0b3a" stroke-opacity=".28" stroke-width="5" stroke-linecap="round" />
+    <path d="M2.5 3C3 -6 9 -15.5 19 -15.500C29 -15.5 35.5 -7 36.5 3Z" fill="url(#r)" />
+    <!-- кончик колпака свисает налево -->
+    <path d="M23 -15C12 -18.5 0 -15.5 -4.5 -3.500L.5 -1C3.5 -7 8 -9.5 14 -9.500Z" fill="url(#r)" />
+    <path d="M14 -9.500C9 -9.5 5 -7.5 2.5 -3M27 -11.500C30.5 -8.5 32 -5 32.5 -1" fill="none" stroke="#6d0818" stroke-opacity=".5" stroke-width="1.2" stroke-linecap="round" />
+    <circle cx="-3" cy="-.5" r="5.2" fill="url(#p)" />
+    <!-- опушка: неровный край из завитков меха -->
+    <path
+      d="M1.5 .500Q4.5 -2 7.5 0Q11 -2.3 14.5 -.200Q18 -2.5 21.5 -.300Q25 -2.4 28.5 0Q32 -2 35.5 .300Q40.5 0 40.5 4.500Q40.5 9 36 8.600Q32.5 11 29 9.200Q25.5 11.6 22 9.500Q18.5 11.7 15 9.500Q11.5 11.4 8 9.100Q4.5 10.8 2 8.500Q-2 8 -1.8 4.300Q-1.5 .8 1.5 .500Z"
+      fill="url(#f)"
+    />
+  </g>
+</svg>

@@ -1,11 +1,12 @@
 import { accentCorner, capClear, capFill, capLand, capSparkles, capVolume, COLUMN, cornerDrop, makeCap, makeScatter, scatterLand, usableLedge, type Cap, type Scatter } from './pile';
-import { CAP_HEIGHT, SCATTER_MAX, SCATTER_SPACING, SEASON_PRESETS } from './presets';
-import { SNOW_TIER_EVENT } from '@/theme';
-import { isSnowSeason, type SeasonKind, type SnowQuality, type SnowTier } from './season';
+import { CAP_HEIGHT, SCATTER_MAX, SCATTER_SPACING, SEASON_PRESETS, isSnowSeason } from './presets';
+import { SNOW_TIER_EVENT } from './snowTierNow';
+import type { SeasonKind, SnowQuality, SnowTier } from './season';
 import { afterDemotion, afterStable, lower, readHints, readMemo, resolveTier, writeMemo, type DemoteMemo, type Resolved } from './snow/tier';
 import { createLiteSky } from './sky/lite';
 import type { Lander, Sky, SkyCtx } from './sky/types';
 import { ACCENT_SIZE, accentSprite, paintSprout, particleSprites, type Sprite } from './sprites';
+import { SPLASH, splashStrip } from './water';
 
 /**
  * Сезонные эффекты: частицы падают поверх страницы, ложатся на верхний край блоков и стряхиваются нажатием, а у некоторых блоков
@@ -25,11 +26,13 @@ const LEDGE_SELECTOR = '.card, .skin-hero';
 /** Поля холста с лежащим: по бокам, над верхним краем блока и под ним (снег чуть свисает и огибает скруглённые углы), px. */
 const PAD = 8;
 const RISE = 18;
-const SINK = 12;
+const SINK = 16;
 /** Как часто код смотрит на частицы и блоки, мс (не каждый кадр: падение рисует браузер). */
 const TICK_MS = 110;
 const MAX_LEDGES = 48;
 const MAX_DEBRIS = 120;
+/** Сколько всплесков дождя видно сразу: картинки заводятся один раз и переиспользуются. */
+const MAX_SPLASHES = 26;
 /** Перерисовка лежащего на одном блоке — не чаще, мс. */
 const PILE_REDRAW_MS = 450;
 /** Сколько снег должен пробыть на виду без тормозов, чтобы серия понижений «Авто» прервалась, мс. */
@@ -78,7 +81,7 @@ interface Ledge {
 const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 
 /** Тёмный ли сейчас фон страницы: по яркости цвета --bg (у образов свои палитры, одного атрибута темы мало). */
-function isDark(): boolean {
+export function isDark(): boolean {
   const parts = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim().split(/\s+/).map(Number);
   if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) return 0.2126 * parts[0]! + 0.7152 * parts[1]! + 0.0722 * parts[2]! < 128;
   return document.documentElement.getAttribute('data-theme') === 'dark';
@@ -107,6 +110,8 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
   /** Полёт частиц (src/season/sky); заводится при первом resize, когда известны размеры экрана. */
   let flight: Sky | null = null;
   let debris = 0;
+  /** Всплески дождя: окошко с лентой кадров; `until` — до какого момента занято. */
+  const splashes: { el: HTMLElement; strip: HTMLCanvasElement; until: number }[] = [];
   const ledges = new Map<Element, Ledge>();
   /** Блоки, чей верхний край сейчас на экране: на них ложатся частицы. */
   const live: Ledge[] = [];
@@ -168,6 +173,8 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
     sprites = particleSprites(season, dark, dpr);
     weights = sprites.reduce((sum, s) => sum + s.weight, 0);
     accents.clear();
+    for (const p of splashes) p.el.remove();
+    splashes.length = 0;
     flight?.theme(dark);
     for (const l of ledges.values()) {
       l.dirty = true;
@@ -345,7 +352,8 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
         follow(700); // новые блоки обычно «всплывают» с новой страницей: пока едут, ставим лежащее на место каждый кадр
       }
       l.index = index++;
-      l.corner = accentCorner(l.index);
+      // на карточке «Всего» под Новый год уже висят гирлянда и ветки (HeroGarland.tsx)
+      l.corner = el.querySelector('.hero-garland') ? null : accentCorner(l.index);
     }
     for (const [el, l] of ledges) if (!seen.has(el)) drop(l);
   };
@@ -402,11 +410,38 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
   /** Линия, на которой лежит снег в точке `x` от левого края блока: у скруглённых углов она ниже верхнего края. */
   const baseAt = (l: Ledge, x: number): number => RISE + Math.min(SINK - 3, cornerDrop(Math.min(x, l.width - x), l.radius));
 
+  /** Несколько тонких сосулек там, где козырёк снега тяжелее: места и длина зависят только от блока и при перерисовке не прыгают. */
+  const drawIcicles = (g: CanvasRenderingContext2D, l: Ledge, cap: Cap, lip: (i: number) => number) => {
+    for (const sp of capSparkles(cap, l.seed + 3.7)) {
+      const i = Math.min(cap.h.length - 1, Math.floor(sp.x / COLUMN));
+      // сосулька — примерно у каждой третьей точки и только под толстым снегом
+      if (sp.depth > 0.36 || cap.h[i]! < 5) continue;
+      const x = PAD + sp.x;
+      const top = baseAt(l, sp.x) + lip(i) - 1.5;
+      const len = Math.min(RISE + SINK - top - 0.5, 4 + sp.depth * 20);
+      const ice = g.createLinearGradient(0, top, 0, top + len);
+      ice.addColorStop(0, dark ? 'rgb(214 230 255 / 0.95)' : 'rgb(176 202 242 / 0.95)');
+      ice.addColorStop(1, dark ? 'rgb(190 214 255 / 0.55)' : 'rgb(132 168 226 / 0.75)');
+      g.fillStyle = ice;
+      g.beginPath();
+      g.moveTo(x - 1.5, top);
+      g.quadraticCurveTo(x - 0.5, top + len * 0.5, x, top + len);
+      g.quadraticCurveTo(x + 0.7, top + len * 0.5, x + 1.5, top);
+      g.fill();
+      g.fillStyle = 'rgb(255 255 255 / 0.85)';
+      g.fillRect(x - 0.7, top + 1, 0.5, len * 0.45);
+    }
+  };
+
   const drawCap = (g: CanvasRenderingContext2D, l: Ledge, cap: Cap) => {
     const n = cap.h.length;
     const xAt = (i: number): number => Math.min(l.width, (i + 0.5) * COLUMN);
     // козырёк: снег свисает с края блока неровно, у глубокого сугроба сильнее
-    const lip = (i: number): number => Math.min(4.2, cap.h[i]! * 0.45) * (0.55 + 0.45 * Math.sin(i * 0.9 + l.seed));
+    // (три волны разной длины: одна дала бы ровную «оборку»)
+    const wave = (i: number): number => 0.5 * Math.sin(i * 0.19 + l.seed) + 0.3 * Math.sin(i * 0.47 + l.seed * 2.3) + 0.2 * Math.sin(i * 1.05 + l.seed * 4.1);
+    const lip = (i: number): number => Math.min(5, cap.h[i]! * 0.5) * (0.5 + 0.5 * wave(i));
+    // сосульки — под козырьком: снег рисуется поверх их корней
+    drawIcicles(g, l, cap, lip);
     g.beginPath();
     let any = false;
     // сугроб — один или несколько кусков: там, где снега нет (у скруглённых углов, после стряхивания), контур не ведём
@@ -645,29 +680,27 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
 
   /* ───────────── Падение, приземление, стряхивание ───────────── */
 
-  /** Брызги: капля разбилась о верхний край блока — маленькое колечко расходится и тает (масштаб и прозрачность, одна анимация). */
+  /** Всплеск: капля разбилась о верхний край блока — по воде расходится кольцо, вверх вылетает корона брызг (лента кадров, water.ts). */
   const splash = (x: number, y: number) => {
-    if (debris >= MAX_DEBRIS) return;
-    const el = document.createElement('span');
-    el.className = 'season-splash';
-    el.style.left = `${x.toFixed(1)}px`;
-    el.style.top = `${y.toFixed(1)}px`;
-    sky.appendChild(el);
-    debris++;
-    const anim = el.animate(
-      [
-        { transform: 'scale(0.3)', opacity: 0.75 },
-        { transform: 'scale(1.8)', opacity: 0 },
-      ],
-      { duration: 380, easing: 'ease-out', fill: 'both' },
-    );
-    const done = () => {
-      if (!el.isConnected) return;
-      el.remove();
-      debris--;
-    };
-    anim.onfinish = done;
-    anim.oncancel = done;
+    const now = performance.now();
+    let free = splashes.find((p) => p.until <= now);
+    if (!free) {
+      if (splashes.length >= MAX_SPLASHES) return;
+      const strip = splashStrip(dark, dpr, Math.random);
+      if (!strip) return;
+      const el = document.createElement('span');
+      el.className = 'season-splash';
+      el.appendChild(strip);
+      sky.appendChild(el);
+      free = { el, strip, until: 0 };
+      splashes.push(free);
+    }
+    const duration = rand(300, 430);
+    const size = rand(0.65, 1.15) * (season === 'downpour' ? 1.2 : 1);
+    free.until = now + duration + 30;
+    free.el.style.transform = `translate(${(x - SPLASH.w / 2).toFixed(1)}px, ${(y - SPLASH.h + 4).toFixed(1)}px) scale(${(Math.random() < 0.5 ? -size : size).toFixed(2)}, ${size.toFixed(2)})`;
+    // кадры — сдвиг ленты на целое число кадров; после последнего окошко пустое
+    free.strip.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-SPLASH.w * SPLASH.frames}px)` }], { duration, easing: `steps(${SPLASH.frames})`, fill: 'both' });
   };
 
   /** Частица долетела до блока в точке `x` от его левого края. false — не легла (места нет), летит дальше. */

@@ -881,13 +881,15 @@ html[data-hero='banner'] .hero-amount {
   z-index: 1;
 }
 /*
- * Лето: жара. Позади частиц и лежащего, поверх страницы: тёплое свечение солнца в верхнем углу, жар от земли у нижнего края и два
- * широких полупрозрачных «марева», которые медленно поднимаются вверх и тают. Всё это — прозрачность и сдвиг (transform) одной
+ * Лето: жара. Позади частиц и лежащего, поверх страницы: солнце в верхнем углу с расходящимися лучами, блики объектива на линии от
+ * него, жар от земли у нижнего края и два широких полупрозрачных «марева», которые медленно поднимаются вверх и тают. Всё это — прозрачность и сдвиг (transform) одной
  * анимации на элемент: такое браузер ведёт целиком в потоке отрисовки, без нашего кода. Слой лёгкий и очень прозрачный: буквы
  * под ним читаются как обычно.
  */
 .season-heat,
 .season-mist,
+.season-storm,
+.season-glass,
 .season-blow {
   position: fixed;
   inset: 0;
@@ -913,9 +915,78 @@ html[data-hero='banner'] .hero-amount {
   height: 90vw;
   max-width: 720px;
   max-height: 720px;
-  background: radial-gradient(circle, rgb(255 196 84 / 0.4) 0%, rgb(255 178 70 / 0.18) 36%, rgb(255 170 60 / 0) 68%);
+  background: radial-gradient(circle, rgb(255 244 206 / 0.95) 0%, rgb(255 224 140 / 0.72) 11%, rgb(255 200 92 / 0.34) 24%, rgb(255 180 70 / 0.13) 44%, rgb(255 170 60 / 0) 68%);
   animation: heat-sun 7s ease-in-out infinite alternate;
   will-change: transform, opacity;
+}
+/* Лучи: два веера разной ширины из середины солнца, медленно поворачиваются. К концу лучи тают (маска). */
+@keyframes heat-rays {
+  from {
+    opacity: 0.65;
+    transform: rotate(-7deg);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(7deg);
+  }
+}
+.season-heat-rays {
+  position: absolute;
+  top: calc(min(15vw, 120px) - 95vmax);
+  right: calc(min(15vw, 120px) - 95vmax);
+  width: 190vmax;
+  height: 190vmax;
+  background:
+    repeating-conic-gradient(from 3deg, rgb(255 206 104 / 0) 0deg, rgb(255 206 104 / 0.2) 5deg, rgb(255 206 104 / 0) 11deg 19deg),
+    repeating-conic-gradient(from 0deg, rgb(255 226 160 / 0) 0deg, rgb(255 226 160 / 0.22) 2deg, rgb(255 226 160 / 0) 4deg 13deg, rgb(255 226 160 / 0.13) 16deg, rgb(255 226 160 / 0) 20deg 31deg);
+  -webkit-mask-image: radial-gradient(circle, #000 4%, rgb(0 0 0 / 0.5) 22%, transparent 46%);
+  mask-image: radial-gradient(circle, #000 4%, rgb(0 0 0 / 0.5) 22%, transparent 46%);
+  animation: heat-rays 16s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+@keyframes heat-flare {
+  from {
+    opacity: 0.45;
+    transform: translate(-6px, 10px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(8px, -12px);
+  }
+}
+.season-flare {
+  position: absolute;
+  inset: 0;
+  animation: heat-flare 8s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+.season-flare > i {
+  position: absolute;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  translate: -50% -50%;
+  background: radial-gradient(circle, rgb(255 210 120 / 0.05) 0%, rgb(255 206 120 / 0.13) 68%, rgb(255 236 190 / 0.3) 93%, rgb(255 236 190 / 0) 100%);
+}
+.season-flare > i:nth-child(1) {
+  left: 70%;
+  top: 27%;
+  width: 26px;
+}
+.season-flare > i:nth-child(2) {
+  left: 52%;
+  top: 46%;
+  width: 64px;
+}
+.season-flare > i:nth-child(3) {
+  left: 40%;
+  top: 59%;
+  width: 18px;
+  background: radial-gradient(circle, rgb(150 226 206 / 0.34), rgb(150 226 206 / 0) 70%);
+}
+.season-flare > i:nth-child(4) {
+  left: 17%;
+  top: 83%;
+  width: 116px;
 }
 @keyframes heat-ground {
   from {
@@ -983,20 +1054,53 @@ html[data-hero='banner'] .hero-amount {
   animation: mist-breathe 6s ease-in-out infinite alternate;
   will-change: opacity;
 }
-/* Брызги: колечко у верхнего края блока расходится и тает (масштаб и прозрачность — анимация в engine.ts). */
+/* Ливень: небо темнее, сверху свинцовая туча. */
+.season-mist-storm {
+  background: linear-gradient(to bottom, rgb(30 42 82 / calc(0.24 + 0.2 * var(--dk, 0))), rgb(40 54 100 / 0.09) 46%, rgb(30 42 82 / 0.15));
+}
+/* Гроза: отсвет молнии (светлее всего там, где ударило) и холст с самим разрядом. Анимация — в moods.ts. */
+.season-storm > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  will-change: opacity;
+}
+.season-flash {
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(90% 70% at var(--x, 50%) 0%, rgb(226 232 255 / 0.62), rgb(196 208 255 / 0.2) 60%, rgb(190 204 255 / 0.1));
+}
+/* Капли на стекле: неподвижная россыпь и сползающие. */
+.season-glass > canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.season-bead-run {
+  will-change: transform;
+}
+/* Всплеск: окошко в один кадр, внутри лента кадров (src/season/water.ts, размеры — SPLASH). */
 .season-splash {
   position: absolute;
-  width: 14px;
-  height: 5px;
-  margin: -3px 0 0 -7px;
-  border: 1px solid rgb(var(--text) / 0.5);
-  border-radius: 50%;
-  will-change: transform, opacity;
+  top: 0;
+  left: 0;
+  width: 34px;
+  height: 20px;
+  overflow: hidden;
+  transform-origin: 50% 80%;
+}
+.season-splash > canvas {
+  display: block;
+  width: 306px;
+  height: 20px;
+  max-width: none;
+  will-change: transform;
 }
 
 /*
  * Метель: порывы. Три мягких пятна, пролетающие по экрану слева направо вместе с ветром (снег косой в ту же сторону; края у
- * пятен размыты, прямоугольников не видно). Цвет — как у пелены дождя. Прозрачность и сдвиг одной анимацией на полосу.
+ * пятен размыты, прямоугольников не видно). Цвет — снежная пыль: светлая, голубоватая. Прозрачность и сдвиг одной анимацией на полосу.
  */
 @keyframes gust {
   0% {
@@ -1020,7 +1124,7 @@ html[data-hero='banner'] .hero-amount {
   left: 0;
   width: 130vw;
   height: 24vh;
-  background: radial-gradient(ellipse at 55% 50%, rgb(var(--text) / 0.15) 0%, rgb(var(--text) / 0.07) 40%, rgb(var(--text) / 0) 72%);
+  background: radial-gradient(ellipse at 55% 50%, rgb(206 222 250 / 0.3) 0%, rgb(206 222 250 / 0.13) 40%, rgb(206 222 250 / 0) 72%);
   opacity: 0;
   animation: gust 3.4s ease-in-out infinite;
   will-change: transform, opacity;
@@ -1034,6 +1138,39 @@ html[data-hero='banner'] .hero-amount {
   top: 68vh;
   height: 22vh;
   animation-delay: -2.2s;
+}
+
+/* Летящий снег: лента штрихов бежит по кругу вправо; нижняя, у земли, — позёмка: гуще и быстрее. */
+@keyframes squall {
+  from {
+    transform: translateX(-50%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+.season-squall {
+  position: absolute;
+  top: 8vh;
+  left: 0;
+  width: 100%;
+  height: 74vh;
+  opacity: 0.8;
+}
+.season-squall-low {
+  top: auto;
+  bottom: -5vh;
+  height: 30vh;
+  opacity: 1;
+}
+.season-squall-tape {
+  display: block;
+  max-width: none;
+  animation: squall 1.9s linear infinite;
+  will-change: transform;
+}
+.season-squall-low > .season-squall-tape {
+  animation-duration: 1.15s;
 }
 
 /* Сетка (киберпанк): неоновая сетка уходит к горизонту и бежит на зрителя. */
@@ -1587,4 +1724,185 @@ html[data-skin='custom'][data-hero-photo] .skin-hero::after {
   html[data-hero='ticket'] .hero-stats {
     margin-top: 1.5rem;
   }
+}
+
+/* ───────────────────────── Новый год (src/season/festive) ───────────────────────── */
+
+/* Место под гирлянду (слой .festive стоит в AppShell перед колонкой страницы): на телефоне отступ страницы сверху мал, на компьютере гирлянда висит в готовом поле. */
+.festive ~ * #main {
+  padding-top: 2.5rem;
+}
+@media (min-width: 768px) {
+  .festive ~ * #main {
+    padding-top: 4rem;
+  }
+}
+/* Слой в координатах страницы (уезжает со скроллом), под шапкой и меню; касаний не принимает. */
+.festive {
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  overflow: hidden;
+  pointer-events: none;
+}
+:is(.festive, .hero-garland) canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+}
+/* Шапка Деда Мороза на знаке (шапка телефона и боковая панель): выходит за верхний и левый край плитки, места не занимает. Рисунок в координатах знака 48 × 48. */
+.brand-logo {
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+}
+.festive ~ * .brand-logo::after {
+  content: '';
+  position: absolute;
+  left: -25%;
+  top: -41.67%;
+  width: 116.67%;
+  height: 83.33%;
+  background: url('../assets/festive/santa-hat.svg') center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+/* Гирлянда на карточке «Всего»: сам блок держит место под лампы, рисунок стоит по верхнему краю карточки. */
+.hero-garland {
+  height: 1.25rem;
+  pointer-events: none;
+}
+/* Раз гирлянда висит на карточке, под шапкой второй нет, и лишний отступ страницы не нужен. */
+.festive:has(~ * .hero-garland) {
+  display: none;
+}
+.festive ~ * #main:has(.hero-garland) {
+  padding-top: 0.5rem;
+}
+@media (min-width: 768px) {
+  .festive ~ * #main:has(.hero-garland) {
+    padding-top: 2rem;
+  }
+}
+/* Лампы разгораются и гаснут плавно; у четырёх цветов разные периоды, поэтому рисунок не повторяется. */
+@keyframes festive-lamp {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.18;
+  }
+}
+.festive-glow {
+  animation: festive-lamp 3.4s ease-in-out infinite;
+  will-change: opacity;
+}
+.festive-glow:nth-child(3) {
+  animation-duration: 4.3s;
+  animation-delay: -1.3s;
+}
+.festive-glow:nth-child(4) {
+  animation-duration: 3.9s;
+  animation-delay: -2.4s;
+}
+.festive-glow:nth-child(5) {
+  animation-duration: 4.9s;
+  animation-delay: -3.3s;
+}
+
+/* Новогодняя строка на «Главной»: ночное небо, поэтому цвета свои в обеих темах. */
+.salute-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  border-radius: var(--r-card, 1.25rem);
+  color: #fff;
+  background:
+    radial-gradient(1.5px 1.5px at 12% 28%, #fff, transparent), radial-gradient(1px 1px at 31% 70%, rgb(255 255 255 / 0.8), transparent),
+    radial-gradient(1.5px 1.5px at 47% 22%, rgb(255 255 255 / 0.8), transparent), radial-gradient(1px 1px at 58% 78%, #fff, transparent),
+    linear-gradient(100deg, #141238, #2c1c5c 60%, #5b1f55);
+}
+.salute-card > p {
+  font-size: 0.9375rem;
+  line-height: 1.3;
+}
+.salute-card > button,
+.salute-more {
+  flex: none;
+  min-height: 44px;
+  padding: 0 1rem;
+  border-radius: 999px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: #2a1602;
+  background: linear-gradient(#ffe3a0, #f4b64a);
+}
+
+/* Салют. По кнопке — ночь во весь экран; в полночь — поверх притемнённой страницы, касаний не принимает. */
+@keyframes salute-in {
+  from {
+    opacity: 0;
+  }
+}
+.salute {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  animation: salute-in 500ms ease-out;
+  transition: opacity 600ms ease-in;
+}
+.salute[data-ending] {
+  opacity: 0;
+}
+.salute-veil {
+  z-index: 45;
+  pointer-events: none;
+  background: rgb(6 8 26 / 0.72);
+}
+.salute-night {
+  z-index: 70;
+  color: #fff;
+  outline: none;
+  touch-action: manipulation;
+  user-select: none;
+  background: linear-gradient(to bottom, #04061a 0%, #0c1138 55%, #2a2158 86%, #4a2f66 100%);
+}
+.salute-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.salute-close {
+  position: absolute;
+  top: calc(0.75rem + env(safe-area-inset-top));
+  right: 0.75rem;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.16);
+}
+.salute-foot {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(1.25rem + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.625rem;
+  pointer-events: none;
+}
+.salute-foot > p {
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  background: rgb(4 6 26 / 0.62);
+}
+.salute-more {
+  pointer-events: auto;
 }

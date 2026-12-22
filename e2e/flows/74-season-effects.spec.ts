@@ -45,6 +45,8 @@ test.describe('74. Сезонные эффекты', () => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.addInitScript(() => {
       if (localStorage.getItem('finora-season') === null) localStorage.setItem('finora-season', 'winter');
+      // снежинки-элементы есть только в «Лёгком»: «Живой» и «Кино» рисуют снег на холсте, а «Авто» выбирает по мощности машины
+      localStorage.setItem('finora-snow', 'lite');
     });
     await openApp(page);
 
@@ -96,7 +98,7 @@ test.describe('74. Сезонные эффекты', () => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await openApp(page);
     const layer = page.locator('[data-season-layer]');
-    const seasonByDate = /^(winter|spring|summer|autumn)$/;
+    const seasonByDate = /^(winter|newyear|spring|summer|autumn)$/;
 
     await setWeather(page, 63); // дождь
     await expect(layer).toHaveAttribute('data-season-layer', 'rain');
@@ -125,9 +127,47 @@ test.describe('74. Сезонные эффекты', () => {
     await expect(page.locator('.season-heat')).toHaveCount(1);
   });
 
+  test('Новый год: гирлянда не закрывает страницу; салют запускается кнопкой в любой день, закрывается «Назад» и «Закрыть»', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() => localStorage.setItem('finora-season', 'newyear'));
+    await openApp(page);
+    await expect(page.locator('[data-season-layer="newyear"]')).toHaveCount(1);
+    await expect(page.locator('.hero-garland .festive-glow')).toHaveCount(4);
+    await expect(page.locator('.festive'), 'вторая гирлянда под шапкой не нужна').toBeHidden();
+    const hat = await page.locator('.brand-logo:visible').evaluate((el) => getComputedStyle(el, '::after').backgroundImage);
+    expect(hat, 'на знаке — шапка Деда Мороза').toContain('url(');
+    await expect(page.locator('[data-home-grid]')).toBeVisible();
+    // гирлянда (провод и лампы — около 30 px) висит на карточке «Всего» над подписью и суммой, а не поверх них
+    const gap = await page.evaluate(() => document.querySelector('.hero-label')!.getBoundingClientRect().top - document.querySelector('.hero-garland .festive-wire')!.getBoundingClientRect().top);
+    expect(gap).toBeGreaterThan(28);
+
+    const start = page.getByRole('button', { name: 'Запустить салют' });
+    const sky = page.getByRole('dialog', { name: 'Салют' });
+    await start.click();
+    await expect(sky).toBeVisible();
+    await page.touchscreen.tap(150, 200).catch(() => page.mouse.click(150, 200));
+    await sky.getByRole('button', { name: 'Ещё залп' }).click();
+    await sky.getByRole('button', { name: 'Закрыть' }).click();
+    await expect(sky).toHaveCount(0);
+    await start.click();
+    await expect(sky).toBeVisible();
+    await page.goBack();
+    await expect(sky).toHaveCount(0);
+    await expect(start).toBeVisible();
+
+    // на остальных страницах гирлянда — под шапкой; кнопка салюта есть и в настройках
+    await page.goto('/#/settings');
+    await expect(page.locator('.festive .festive-glow').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Запустить салют' }).click();
+    await expect(sky).toBeVisible();
+  });
+
   test('летящие частицы двигаются вместе со скроллом: вниз — поднимаются, вверх — опускаются', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.addInitScript(() => localStorage.setItem('finora-season', 'winter'));
+    await page.addInitScript(() => {
+      localStorage.setItem('finora-season', 'winter');
+      localStorage.setItem('finora-snow', 'lite');
+    });
     await openApp(page);
     await expect.poll(() => page.locator('.season-flake').count()).toBeGreaterThan(10);
     const room = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);

@@ -117,7 +117,7 @@ describe('«Сезонные»: праздничный образ по дате'
   it('в списке образов: раздел «Праздники» с «Сезонными» (переключатель) и праздниками; у переключателя нет цветов, у праздников есть', () => {
     expect(SKIN_GROUPS.map((g) => g.id)).toContain('holiday');
     const holiday = SKINS.filter((s) => s.group === 'holiday');
-    expect(holiday.map((s) => s.id)).toEqual(['seasonal', 'christmas', 'halloween', 'valentine', 'ramadan', 'kurban', 'independence', 'march8', 'birthday']);
+    expect(holiday.map((s) => s.id)).toEqual(['seasonal', 'christmas', 'newyear', 'halloween', 'valentine', 'ramadan', 'kurban', 'independence', 'march8', 'birthday']);
     expect(holiday[0]?.resolves).toBe(true);
     expect(holiday[0]?.bar).toBeNull();
     for (const s of holiday.slice(1)) {

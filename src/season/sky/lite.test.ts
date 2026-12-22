@@ -22,9 +22,10 @@ afterEach(() => {
 const ctx = (season: SeasonKind): SkyCtx => ({ host, preset: SEASON_PRESETS[season], season, w: 390, h: 844, dpr: 1, dark: false, fps: 60 });
 
 describe('«Лёгкий» — небо на Web Animations', () => {
-  it('не снег — как раньше: столько частиц, сколько в пресете, без планов глубины', () => {
+  it('не снег — глубина без планов: на блоки ложится столько частиц, сколько в пресете, дальние и ближние — сверх того', () => {
     const sky = createLiteSky(ctx('spring'));
-    expect(host.querySelectorAll('.season-flake')).toHaveLength(particleCount(SEASON_PRESETS.spring.count, 390, 844));
+    const { count, depth } = SEASON_PRESETS.spring;
+    expect(host.querySelectorAll('.season-flake')).toHaveLength(count + Math.round(count * depth!.far) + Math.round(count * depth!.near));
     expect(host.querySelector('.season-plane')).toBeNull();
     expect(sky.landers()).toHaveLength(particleCount(SEASON_PRESETS.spring.count, 390, 844));
     sky.stop();

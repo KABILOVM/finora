@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Icon } from '@/components/Icon';
 import { Sheet } from '@/components/Sheet';
 import { addMinor, formatMinor } from '@/domain/money';
@@ -7,9 +7,13 @@ import { endSentence } from '@/features/transactions/txDisplay';
 import { ruDate } from '@/features/transactions/txForm';
 import { enteredNote } from '@/rates/enteredText';
 import type { WalletsTotal } from '@/rates/walletsTotal';
+import { useFestive } from '@/season/useActiveSeason';
 import { HomeMoney, useHideAmounts } from './hideAmounts';
 import { Sparkline } from './Sparkline';
 import { useHomeFlow } from './useHomeFlow';
+
+// Гирлянда на карточке — только в новогоднее время
+const HeroGarland = lazy(() => import('@/season/festive/HeroGarland'));
 
 export interface HomeHeroProps {
   total: WalletsTotal | null;
@@ -83,6 +87,7 @@ export function HomeHero({ total, base }: HomeHeroProps) {
   const flow = useHomeFlow(total ? total.totalMinor : null, base);
   const { hidden, toggle } = useHideAmounts();
   const [notesOpen, setNotesOpen] = useState(false);
+  const festive = useFestive();
 
   const hasNotes = total !== null && (total.approximate || total.entered.length > 0 || total.missing.length > 0 || total.stale.length > 0);
   const stale = total !== null && total.stale.length > 0;
@@ -105,6 +110,14 @@ export function HomeHero({ total, base }: HomeHeroProps) {
         </div>
       )}
 
+      {festive && (
+        // место под лампы занято сразу: когда гирлянда загрузится, карточка не вырастет
+        <div aria-hidden="true" className="hero-garland">
+          <Suspense fallback={null}>
+            <HeroGarland />
+          </Suspense>
+        </div>
+      )}
       <div className="relative">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">

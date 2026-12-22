@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { activeSeason, isSeasonPref, isSnowQuality, isSnowSeason, SEASON_PREFS, seasonOf, SNOW_QUALITIES, weatherEffect, type SeasonKind, type SeasonPref } from './season';
+import { activeSeason, isSeasonPref, isSnowQuality, isFestive, isNewYearTime, SEASON_PREFS, seasonOf, SNOW_QUALITIES, weatherEffect, type SeasonKind, type SeasonPref } from './season';
+import { isSnowSeason } from './presets';
 
 const d = (iso: string) => new Date(`${iso}T12:00:00`);
 
@@ -25,7 +26,7 @@ describe('seasonOf: время года по дате', () => {
 
 describe('isSeasonPref', () => {
   it('принимает только известные значения', () => {
-    expect(SEASON_PREFS).toEqual(['auto', 'winter', 'spring', 'summer', 'autumn', 'off']);
+    expect(SEASON_PREFS).toEqual(['auto', 'newyear', 'winter', 'spring', 'summer', 'autumn', 'off']);
     for (const p of SEASON_PREFS) expect(isSeasonPref(p)).toBe(true);
     for (const bad of [null, '', 'snow', 'AUTO', 'on']) expect(isSeasonPref(bad)).toBe(false);
   });
@@ -33,7 +34,7 @@ describe('isSeasonPref', () => {
 
 describe('activeSeason: какой сезонный эффект показать', () => {
   const NOV = d('2026-11-18');
-  const JAN = d('2027-01-10');
+  const JAN = d('2027-01-20');
   const on = (over: Partial<{ pref: SeasonPref; fx: boolean; reduced: boolean; scene: string; now: Date; weather: SeasonKind | null }> = {}) =>
     activeSeason({ pref: 'auto', fx: true, reduced: false, scene: 'aurora', now: NOV, weather: null, ...over });
 
@@ -126,8 +127,35 @@ describe('режим снега', () => {
     for (const bad of [null, '', 'ultra', 'AUTO']) expect(isSnowQuality(bad)).toBe(false);
   });
 
-  it('isSnowSeason: снег — только зима и метель', () => {
-    const all: SeasonKind[] = ['winter', 'spring', 'summer', 'autumn', 'rain', 'downpour', 'blizzard'];
-    expect(all.filter(isSnowSeason)).toEqual(['winter', 'blizzard']);
+  it('isSnowSeason: снег — только зима, Новый год и метель', () => {
+    const all: SeasonKind[] = ['winter', 'newyear', 'spring', 'summer', 'autumn', 'rain', 'downpour', 'blizzard'];
+    expect(all.filter(isSnowSeason)).toEqual(['winter', 'newyear', 'blizzard']);
+  });
+});
+
+describe('Новый год', () => {
+  it('новогоднее время — с 15 декабря по 10 января включительно', () => {
+    for (const day of ['2026-12-15', '2026-12-31', '2027-01-01', '2027-01-10']) expect(isNewYearTime(d(day)), day).toBe(true);
+    for (const day of ['2026-12-14', '2027-01-11', '2026-11-20', '2026-07-01']) expect(isNewYearTime(d(day)), day).toBe(false);
+  });
+
+  it('«Авто» в эти дни — новогодний снегопад, и при слабом снеге за окном тоже; дождь и метель главнее', () => {
+    const at = { pref: 'auto' as SeasonPref, fx: true, reduced: false, scene: 'aurora', now: d('2026-12-22') };
+    expect(activeSeason({ ...at, weather: null })).toBe('newyear');
+    expect(activeSeason({ ...at, weather: 'winter' })).toBe('newyear');
+    expect(activeSeason({ ...at, weather: 'rain' })).toBe('rain');
+    expect(activeSeason({ ...at, weather: 'blizzard' })).toBe('blizzard');
+    expect(activeSeason({ ...at, scene: 'snow', weather: null })).toBe('newyear');
+    expect(activeSeason({ ...at, pref: 'newyear', now: d('2026-07-01'), weather: null })).toBe('newyear');
+  });
+
+  it('убранство и кнопка салюта: в «Авто» по дате, «Новый год» — всегда; другой сезон, «Выкл», без эффектов и движения — нет', () => {
+    const at = { pref: 'auto' as SeasonPref, fx: true, reduced: false, now: d('2026-12-22') };
+    expect(isFestive(at)).toBe(true);
+    expect(isFestive({ ...at, now: d('2026-11-22') })).toBe(false);
+    expect(isFestive({ ...at, pref: 'newyear', now: d('2026-07-01') })).toBe(true);
+    for (const pref of ['winter', 'off'] as const) expect(isFestive({ ...at, pref }), pref).toBe(false);
+    expect(isFestive({ ...at, fx: false })).toBe(false);
+    expect(isFestive({ ...at, reduced: true })).toBe(false);
   });
 });

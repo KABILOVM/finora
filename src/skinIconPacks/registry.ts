@@ -31,6 +31,7 @@ export const SKIN_ICONIFY: Readonly<Partial<Record<SkinId, IconPackId>>> = {
   cafe: 'wi-pastel',
   nowruz: 'wi-soft3d',
   christmas: 'wi-christmas',
+  newyear: 'wi-christmas',
   halloween: 'wi-halloween',
   valentine: 'wi-valentine',
   bento: 'wi-bento',

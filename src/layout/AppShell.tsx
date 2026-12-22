@@ -58,7 +58,9 @@ export function AppShell({ status }: AppShellProps) {
           <div className={cn('flex items-center gap-2 px-4', pathname === '/' ? 'min-h-[52px] justify-between' : 'min-h-[40px] justify-end')}>
             {pathname === '/' && (
               <div className="flex shrink-0 items-center gap-2">
-                <Logo size={28} />
+                <span className="brand-logo">
+                  <Logo size={28} />
+                </span>
                 {/* Без сети на узком экране слово «Sumoima» уступает место индикаторам: они должны уместиться в одну строку. */}
                 <Wordmark className={cn('text-lg', !online && 'max-[419px]:sr-only')} />
               </div>

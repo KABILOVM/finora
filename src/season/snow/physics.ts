@@ -1,4 +1,5 @@
 import { SEASON_PRESETS } from '../presets';
+import type { SnowSeason } from '../season';
 
 /**
  * Физика снега — одна модель для всех режимов: «Лёгкий» запекает её в ключевые кадры (bakePath), «Живой» и «Кино» считают каждый кадр
@@ -116,10 +117,10 @@ export interface SnowEnv {
 const SWIRL_SCALE = 120;
 
 /** Условия для снега сезона: скорости из пресета, ветер — свой у обычного снега и у метели. */
-export function envFor(season: 'winter' | 'blizzard', h: number, seed: number): SnowEnv {
+export function envFor(season: SnowSeason, h: number, seed: number): SnowEnv {
   const p = SEASON_PRESETS[season];
   const blizzard = season === 'blizzard';
-  return { vy: p.vy, wind: (p.vx[0] + p.vx[1]) / 2, gustPx: blizzard ? 90 : 26, turbulence: blizzard ? 40 : 14, flutter: blizzard ? 3 : 6, h, seed };
+  return { vy: p.vy, wind: (p.vx[0] + p.vx[1]) / 2, gustPx: blizzard ? 130 : 26, turbulence: blizzard ? 62 : 14, flutter: blizzard ? 3 : 6, h, seed };
 }
 
 export interface Body {
