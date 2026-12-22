@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { InfoTip } from '@/components/InfoTip';
 import { Icon } from '@/components/Icon';
 import type { Transaction } from '@/domain/types';
 import { useDebtTxRole, type DebtTxLink } from './useDebtTxRole';
@@ -26,10 +27,10 @@ export function TxLinkNotice({ tx }: { tx: Linked }) {
           <span className="min-w-0 break-words">
             {found?.debt ? (
               <>
-                Эта операция относится к долгу «{found.debt.counterparty}». Связь сохранится; кошелёк может быть и в другой валюте — тогда
-                укажите сумму в валюте долга ({found.debt.currency}).{' '}
-                {found.role === 'entry' &&
-                  'Сумма долга хранится в самом долге: другая сумма здесь изменит только кошелёк и «Выдано деньгами», а не долг. '}
+                Эта операция относится к долгу «{found.debt.counterparty}». {found.role === 'entry' && 'Сумма долга хранится в самом долге: другая сумма здесь изменит только кошелёк и «Выдано деньгами», а не долг. '}
+                <InfoTip className="align-middle">
+                  Связь сохранится; кошелёк может быть и в другой валюте — тогда укажите сумму в валюте долга ({found.debt.currency}).
+                </InfoTip>{' '}
                 <Link to={`/debts/${debtId}`} className="inline-flex min-h-[44px] items-center font-semibold text-brand">
                   Открыть долг
                 </Link>

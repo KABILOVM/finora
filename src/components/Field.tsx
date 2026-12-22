@@ -1,26 +1,34 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { cn } from '@/lib/cn';
+import { InfoTip } from './InfoTip';
 
 export interface FieldProps {
   /** id поля ввода внутри (для <label for>). */
   id: string;
   label: string;
+  /** Короткая подсказка под полем, всегда на виду. */
   hint?: string;
+  /** Длинное пояснение: открывается значком «i» у подписи. */
+  info?: string;
   error?: string | null;
   className?: string;
   children: ReactNode;
 }
 
 export const fieldHintId = (id: string) => `${id}-hint`;
+export const fieldInfoId = (id: string) => `${id}-info`;
 export const fieldErrorId = (id: string) => `${id}-error`;
 
 /** Подпись + подсказка + сообщение об ошибке вокруг любого поля. Само поле передаётся детьми и получает тот же id. */
-export function Field({ id, label, hint, error, className, children }: FieldProps) {
+export function Field({ id, label, hint, info, error, className, children }: FieldProps) {
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
-      <label htmlFor={id} className="text-sm font-semibold text-text">
-        {label}
-      </label>
+      <div className="flex items-center gap-1">
+        <label htmlFor={id} className="text-sm font-semibold text-text">
+          {label}
+        </label>
+        {info && <InfoTip id={fieldInfoId(id)}>{info}</InfoTip>}
+      </div>
       {children}
       {hint && !error && (
         <p id={fieldHintId(id)} className="text-sm text-muted">
@@ -45,33 +53,35 @@ export function inputClasses(invalid: boolean): string {
   );
 }
 
-function describedBy(id: string, hint?: string, error?: string | null): string | undefined {
+function describedBy(id: string, hint?: string, error?: string | null, info?: string): string | undefined {
   if (error) return fieldErrorId(id);
-  if (hint) return fieldHintId(id);
-  return undefined;
+  return [hint && fieldHintId(id), info && fieldInfoId(id)].filter(Boolean).join(' ') || undefined;
 }
 
 export interface TextInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> {
   label: string;
+  /** Короткая подсказка под полем, всегда на виду. */
   hint?: string;
+  /** Длинное пояснение: открывается значком «i» у подписи. */
+  info?: string;
   error?: string | null;
   id?: string;
   wrapperClassName?: string;
 }
 
 export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(function TextInput(
-  { label, hint, error, id, wrapperClassName, className, ...rest },
+  { label, hint, info, error, id, wrapperClassName, className, ...rest },
   ref,
 ) {
   const auto = useId();
   const inputId = id ?? auto;
   return (
-    <Field id={inputId} label={label} hint={hint} error={error} className={wrapperClassName}>
+    <Field id={inputId} label={label} hint={hint} info={info} error={error} className={wrapperClassName}>
       <input
         ref={ref}
         id={inputId}
         aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(inputId, hint, error)}
+        aria-describedby={describedBy(inputId, hint, error, info)}
         className={cn(inputClasses(!!error), 'min-h-[48px]', className)}
         {...rest}
       />
@@ -81,26 +91,29 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(function T
 
 export interface TextAreaProps extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'id'> {
   label: string;
+  /** Короткая подсказка под полем, всегда на виду. */
   hint?: string;
+  /** Длинное пояснение: открывается значком «i» у подписи. */
+  info?: string;
   error?: string | null;
   id?: string;
   wrapperClassName?: string;
 }
 
 export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function TextArea(
-  { label, hint, error, id, wrapperClassName, className, rows = 3, ...rest },
+  { label, hint, info, error, id, wrapperClassName, className, rows = 3, ...rest },
   ref,
 ) {
   const auto = useId();
   const areaId = id ?? auto;
   return (
-    <Field id={areaId} label={label} hint={hint} error={error} className={wrapperClassName}>
+    <Field id={areaId} label={label} hint={hint} info={info} error={error} className={wrapperClassName}>
       <textarea
         ref={ref}
         id={areaId}
         rows={rows}
         aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(areaId, hint, error)}
+        aria-describedby={describedBy(areaId, hint, error, info)}
         className={cn(inputClasses(!!error), 'min-h-[88px] resize-y py-3', className)}
         {...rest}
       />

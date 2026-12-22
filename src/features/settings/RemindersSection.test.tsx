@@ -27,7 +27,8 @@ describe('Напоминания: состояния, в которых вклю
     const { cloud, browser: b } = await openReminders({ local: true, browser: { permission: 'default' } });
     browser = b;
     expect(text('Напоминания работают только при входе в облако.')).toBeTruthy();
-    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    // «Пояснение» — значок «i», а не действие
+    expect(screen.queryAllByRole('button').filter((b) => b.getAttribute('aria-label') !== 'Пояснение')).toHaveLength(0);
     expect(cloud.calls).toEqual([]);
     expect(b!.state.permissionRequests).toBe(0);
   });

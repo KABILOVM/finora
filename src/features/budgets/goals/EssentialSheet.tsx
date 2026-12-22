@@ -41,6 +41,7 @@ export function EssentialSheet({ categories, onClose }: EssentialSheetProps) {
       open
       onClose={onClose}
       title="Обязательные категории"
+      info="Отметьте то, что нельзя сократить: аренду, связь, кредиты. Цель накопления предложит экономить только на остальном. Отметка применяется сразу."
       footer={
         <Button size="lg" fullWidth onClick={onClose}>
           Готово
@@ -48,8 +49,7 @@ export function EssentialSheet({ categories, onClose }: EssentialSheetProps) {
       }
     >
       <p className="mb-3 text-sm text-muted">
-        Отметьте то, что нельзя сократить: аренду, связь, кредиты. Цель накопления предложит экономить только на остальном. Отметка применяется сразу.
-      </p>
+        Отметьте то, что нельзя сократить.</p>
       {list.length === 0 ? (
         <p className="text-muted">Категорий расходов пока нет.</p>
       ) : (

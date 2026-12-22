@@ -1,3 +1,4 @@
+import { InfoTip } from '@/components/InfoTip';
 import { Button } from '@/components/Button';
 import { useToast } from '@/components/Toast';
 import { currencyInfo } from '@/domain/currency';
@@ -30,10 +31,10 @@ export function EnteredRatesList() {
 
   return (
     <div className="flex flex-col gap-1" data-testid="entered-rates">
-      <h3 className="text-base font-semibold">Курсы, введённые в операциях</h3>
-      <p className="text-sm text-muted">
-        Работают, пока нет свежего курса из сети (не старше 3 суток) и «Своего курса». Свежий курс Нацбанка их всегда перекрывает.
-      </p>
+      <div className="flex items-center gap-1">
+        <h3 className="text-base font-semibold">Курсы, введённые в операциях</h3>
+        <InfoTip>Работают, пока нет свежего курса из сети (не старше 3 суток) и «Своего курса». Свежий курс Нацбанка их всегда перекрывает.</InfoTip>
+      </div>
       <ul className="divide-y divide-border">
         {entered.map((e) => {
           const inUse = getRate(e.from, e.to)?.entered === true;

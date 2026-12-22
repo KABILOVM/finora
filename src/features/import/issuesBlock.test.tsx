@@ -30,8 +30,8 @@ describe('«Нужно проверить»', () => {
     expect(screen.getByRole('button', { name: 'Свернуть' }).getAttribute('aria-expanded')).toBe('true');
     await user.click(screen.getByRole('button', { name: 'Свернуть' }));
     expect(screen.getByRole('list', { name: 'Строки: Неоднозначная сумма' }).querySelectorAll('li')).toHaveLength(REVIEW_GROUP_SHOWN);
-    // в группе из двух строк кнопки нет
-    expect(screen.getAllByRole('button')).toHaveLength(1);
+    // в группе из двух строк кнопки нет («Пояснение» — значок «i» у заголовка)
+    expect(screen.getAllByRole('button').filter((b) => b.getAttribute('aria-label') !== 'Пояснение')).toHaveLength(1);
   });
 
   it('пусто — блока нет', () => {

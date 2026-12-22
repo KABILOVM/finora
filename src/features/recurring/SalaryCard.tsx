@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { InfoTip } from '@/components/InfoTip';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { useStore } from '@/db';
@@ -40,10 +41,10 @@ export interface SalaryCardProps {
 export function SalaryCard({ onCreate, onDismiss }: SalaryCardProps) {
   return (
     <Card className="mb-6" data-testid="salary-card" role="group" aria-label="Зарплата">
-      <p className="font-semibold">Зарплата раз в месяц</p>
-      <p className="mt-1 text-sm text-muted">
-        Укажите сумму и день — приложение напомнит о приходе и учтёт его в «Осталось на день». Если сумма изменится, при проведении спросит причину.
-      </p>
+      <div className="flex items-center gap-1">
+        <p className="font-semibold">Зарплата раз в месяц</p>
+        <InfoTip>Укажите сумму и день — приложение напомнит о приходе и учтёт его в «Осталось на день». Если сумма изменится, при проведении спросит причину.</InfoTip>
+      </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button className="min-w-[10rem] flex-1" onClick={onCreate}>
           Завести «ЗП»

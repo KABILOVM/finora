@@ -98,6 +98,7 @@ export function MergeDebtsSheet({ target, items, onClose }: MergeDebtsSheetProps
       onClose={onClose}
       dismissible={!saving}
       title="Объединить долги"
+      info="Ничего не склеивается: у каждого долга остаются свои сумма, проценты, срок, даты, платежи и планы, а сверху будет общий итог. Деньги в кошельках не двигаются. Сразу после объединения его можно отменить."
       footer={
         <div className="flex flex-col gap-2">
           {error && (
@@ -119,8 +120,7 @@ export function MergeDebtsSheet({ target, items, onClose }: MergeDebtsSheetProps
     >
       <div className="flex flex-col gap-4">
         <p className="text-muted">
-          Выбранные долги войдут в состав «{target.debt.counterparty}». Ничего не склеивается: у каждого остаются свои сумма, проценты, срок,
-          даты, платежи и планы, а сверху будет общий итог. Деньги в кошельках не двигаются. Сразу после объединения его можно отменить.
+          Выбранные долги войдут в состав «{target.debt.counterparty}».
         </p>
 
         {candidates.length === 0 ? (

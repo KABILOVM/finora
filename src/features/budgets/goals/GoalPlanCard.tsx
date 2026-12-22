@@ -1,6 +1,6 @@
+import { InfoTip } from '@/components/InfoTip';
 import { Card } from '@/components/Card';
 import { Glyph } from '@/components/Glyph';
-import { Icon } from '@/components/Icon';
 import { MoneyText } from '@/components/MoneyText';
 import { Notice } from '@/components/Notice';
 import { Button } from '@/components/Button';
@@ -126,15 +126,17 @@ export function GoalPlanCard({ base, forecast, day, leftThisMonthMinor, activeGo
 
       <WhatIfList base={base} categories={categories} advice={day.categories} remainingMinor={remainingMinor} monthlyNeedMinor={monthlyNeedMinor} />
 
-      <Button variant="secondary" icon="settings" onClick={onEssential} className="self-start">
-        Обязательные категории
-      </Button>
-      <p className="flex items-start gap-2 text-xs text-muted">
-        <Icon name="info" size={14} className="mt-0.5 shrink-0" />
-        <span>
-          Расчёт приблизительный: привычные траты — среднее за прошлые месяцы, платежи по расписанию и долги уже учтены в прогнозе «Осталось на день».
+      <div className="flex items-center justify-between gap-2">
+        <Button variant="secondary" icon="settings" onClick={onEssential}>
+          Обязательные категории
+        </Button>
+        <span className="flex items-center gap-1 text-xs text-muted">
+          Расчёт примерный
+          <InfoTip>
+            Расчёт приблизительный: привычные траты — среднее за прошлые месяцы, платежи по расписанию и долги уже учтены в прогнозе «Осталось на день».
+          </InfoTip>
         </span>
-      </p>
+      </div>
     </Card>
   );
 }

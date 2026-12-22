@@ -20,10 +20,10 @@ export function NavBarSection() {
   const [bar, saveBar] = useNavBar();
   const isDefault = bar.join(',') === DEFAULT_BAR.join(',');
   return (
-    <SettingsSection title="Нижнее меню">
-      <p className="text-sm text-muted">
-        Какие разделы стоят внизу экрана телефона. «+» посередине и «Ещё» справа остаются на месте, остальные разделы — в «Ещё».
-      </p>
+    <SettingsSection
+      title="Нижнее меню"
+      info="Какие разделы стоят внизу экрана телефона. «+» посередине и «Ещё» справа остаются на месте, остальные разделы — в «Ещё»."
+    >
       {bar.map((id, slot) => (
         <div key={slot} className="flex items-center gap-3">
           <span className="w-[5.5rem] shrink-0 text-sm text-muted">{PLACE[slot]}</span>

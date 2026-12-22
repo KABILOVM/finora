@@ -99,6 +99,7 @@ export function ReconcileAllSheet({ wallets, onClose }: { wallets: readonly Loca
       open
       onClose={onClose}
       title="Сверить все кошельки"
+      info="Пустые строки пропускаются. Расхождения запишутся «Корректировкой остатка»: в истории она видна, но доходом или расходом не считается."
       footer={
         <div className="flex flex-col gap-2">
           <Button onClick={() => void apply()} disabled={n === 0} loading={busy} fullWidth>
@@ -108,8 +109,7 @@ export function ReconcileAllSheet({ wallets, onClose }: { wallets: readonly Loca
       }
     >
       <p className="mb-2 text-sm text-muted">
-        Введите, сколько сейчас в каждом кошельке; пустые строки пропускаются. Расхождения запишутся «Корректировкой остатка»: в истории она видна, но
-        доходом или расходом не считается.
+        Введите, сколько сейчас в каждом кошельке.
       </p>
       {failed && (
         <Notice tone="warning" role="alert" className="mb-3">

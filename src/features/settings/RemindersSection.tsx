@@ -1,3 +1,4 @@
+import { InfoTip } from '@/components/InfoTip';
 import { Button } from '@/components/Button';
 import { Field, inputClasses } from '@/components/Field';
 import { Notice } from '@/components/Notice';
@@ -26,12 +27,10 @@ function Body({ m }: { m: RemindersModel }) {
   switch (m.phase) {
     case 'no-cloud':
       return (
-        <>
-          <p>
-            <strong className="font-semibold">Напоминания работают только при входе в облако.</strong>
-          </p>
-          <p className="text-muted">Напоминания присылает сервер, поэтому нужен вход в облако. Сейчас Sumoima хранит данные только на этом устройстве.</p>
-        </>
+        <p>
+          <strong className="font-semibold">Напоминания работают только при входе в облако.</strong>{' '}
+          <InfoTip className="align-middle">Напоминания присылает сервер, поэтому нужен вход в облако. Сейчас Sumoima хранит данные только на этом устройстве.</InfoTip>
+        </p>
       );
     case 'not-configured':
       return (
@@ -97,7 +96,7 @@ function Ready({ m }: { m: RemindersModel }) {
           <Field
             id="reminder-hour"
             label="В какое время напоминать (ваше местное время)"
-            hint={`Часовой пояс берётся с устройства: ${shown.timezone}.`}
+            info={`Часовой пояс берётся с устройства: ${shown.timezone}.`}
           >
             <select
               id="reminder-hour"
@@ -115,35 +114,36 @@ function Ready({ m }: { m: RemindersModel }) {
           </Field>
           <ToggleRow
             label="Платежи по расписанию"
-            hint="Напомним, когда подходит срок регулярного платежа."
+            info="Напомним, когда подходит срок регулярного платежа."
             checked={shown.remindPayments}
             disabled={busy}
             onChange={(v) => m.save({ remindPayments: v })}
           />
           <ToggleRow
             label="Долги и сроки возврата"
-            hint="Напомним, когда приближается срок возврата долга."
+            info="Напомним, когда приближается срок возврата долга."
             checked={shown.remindDebts}
             disabled={busy}
             onChange={(v) => m.save({ remindDebts: v })}
           />
           <ToggleRow
             label="Каждый вечер напомнить внести траты, если за день ничего не внесено"
-            hint="Придёт в то же время, что выбрано выше: чтобы напоминание пришло вечером, выберите вечерний час."
+            info="Придёт в то же время, что выбрано выше: чтобы напоминание пришло вечером, выберите вечерний час."
             checked={shown.remindDaily}
             disabled={busy}
             onChange={(v) => m.save({ remindDaily: v })}
           />
           <ToggleRow
             label="Лимиты бюджета"
-            hint="Напомним, когда расходы месяца дошли до 70% или 90% лимита или превысили его. Суммы в уведомление не попадают."
+            info="Напомним, когда расходы месяца дошли до 70% или 90% лимита или превысили его. Суммы в уведомление не попадают."
             checked={shown.remindBudgets}
             disabled={busy}
             onChange={(v) => m.save({ remindBudgets: v })}
           />
           <ToggleRow
             label="Показывать названия в уведомлении"
-            hint="Выключено: в уведомлении только общие слова и числа. Включено: ещё названия платежей, имена и названия лимитов, и их увидят на заблокированном экране. Суммы не пишутся никогда."
+            hint="Их увидят и на заблокированном экране"
+            info="Выключено: в уведомлении только общие слова и числа. Включено: ещё названия платежей, имена и названия лимитов, и их увидят на заблокированном экране. Суммы не пишутся никогда."
             checked={shown.showDetails}
             disabled={busy}
             onChange={(v) => m.save({ showDetails: v })}

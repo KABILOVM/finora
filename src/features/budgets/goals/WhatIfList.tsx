@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { InfoTip } from '@/components/InfoTip';
 import { ChipPicker } from '@/components/ChipPicker';
 import { Glyph } from '@/components/Glyph';
 import type { CategoryAdvice } from '@/domain/savingsPlan';
@@ -30,7 +31,10 @@ export function WhatIfList({ base, categories, advice, remainingMinor, monthlyNe
   if (rows.length === 0) return null;
   return (
     <section aria-label="Что если сократить" data-testid="goal-whatif">
-      <h4 className="mb-1 px-1 text-sm font-semibold text-muted">Что если сократить траты</h4>
+      <div className="mb-1 flex items-center gap-1 px-1">
+        <h4 className="text-sm font-semibold text-muted">Что если сократить траты</h4>
+        <InfoTip>Если сэкономленное откладывать на цели сверх плана. Ничего не меняется, пока вы сами не переведёте деньги.</InfoTip>
+      </div>
       <ChipPicker
         ariaLabel="На сколько процентов сократить"
         value={String(percent)}
@@ -52,7 +56,6 @@ export function WhatIfList({ base, categories, advice, remainingMinor, monthlyNe
           );
         })}
       </ul>
-      <p className="mt-1 px-1 text-xs text-muted">Если сэкономленное откладывать на цели сверх плана. Ничего не меняется, пока вы сами не переведёте деньги.</p>
     </section>
   );
 }

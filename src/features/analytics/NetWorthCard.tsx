@@ -1,3 +1,4 @@
+import { InfoTip } from '@/components/InfoTip';
 import { Card } from '@/components/Card';
 import { MoneyText } from '@/components/MoneyText';
 import { formatMinor } from '@/domain/money';
@@ -58,11 +59,13 @@ export function NetWorthCard({ data }: { data: NetWorthData }) {
         </p>
       )}
 
-      <h3 className="mt-5 text-sm font-semibold text-muted">Деньги в кошельках по месяцам</h3>
+      <div className="mt-5 flex items-center gap-1">
+        <h3 className="text-sm font-semibold text-muted">Деньги в кошельках по месяцам</h3>
+        <InfoTip>Долги в историю не входят: сумма долга хранится без истории, прошлые значения не восстановить.</InfoTip>
+      </div>
       <div className="mt-2">
         <BalanceLine points={history} base={base} />
       </div>
-      <p className="mt-2 text-xs text-muted">Долги в историю не входят: сумма долга хранится без истории, прошлые значения не восстановить.</p>
     </Card>
   );
 }

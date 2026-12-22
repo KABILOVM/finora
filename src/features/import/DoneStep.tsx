@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAddLink } from '@/layout/nav';
+import { InfoTip } from '@/components/InfoTip';
 import { Button, buttonClasses } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -127,15 +128,14 @@ export function DoneStep({ report, onAgain, onUndo, wallets }: DoneStepProps) {
 
       {report.reconcile.length > 0 && (
         <section aria-labelledby="reconcile-h" className="flex flex-col gap-2">
-          <SectionHeader id="reconcile-h" className="mb-0">
+          <SectionHeader
+            id="reconcile-h"
+            className="mb-0"
+            info="Остатки считаются из операций, а начальный остаток новых кошельков — 0: в выгрузке Дзен-мани его нет, поэтому остаток может получиться другим, в том числе отрицательным. Нажмите «Сверить с банком», введите, сколько на самом деле, — и начальный остаток поправится одной кнопкой. Операции при этом не меняются."
+          >
             Сверьте остатки
           </SectionHeader>
           <Card padding="none">
-            <p className="px-4 pt-3 text-sm text-muted">
-              Остатки считаются из операций, а начальный остаток новых кошельков — 0: в выгрузке Дзен-мани его нет, поэтому остаток может
-              получиться другим, в том числе отрицательным. Нажмите «Сверить с банком», введите, сколько на самом деле, — и начальный остаток
-              поправится одной кнопкой. Операции при этом не меняются.
-            </p>
             <ul className="divide-y divide-border" aria-label="Остатки по файлу">
               {report.reconcile.map((r) => (
                 <li key={r.id} className="flex flex-col gap-2 px-4 py-3">
@@ -173,19 +173,21 @@ export function DoneStep({ report, onAgain, onUndo, wallets }: DoneStepProps) {
       {showNext && (
         <Card className="flex flex-col gap-3" role="region" aria-label="Что дальше" data-testid="import-next">
           <h2 className="text-lg font-bold">Что дальше</h2>
-          <p className="text-sm text-muted">История перенесена. Чтобы учёт не остановился в день переноса, продолжайте с сегодняшнего дня.</p>
+          <p className="text-sm text-muted">История перенесена, продолжайте с сегодняшнего дня.</p>
           <div className="flex flex-col gap-1">
-            <p className="font-semibold">Новая трата — одной строкой</p>
-            <p className="text-sm text-muted">Напишите, например, «такси 20»: форма откроется заполненной, останется нажать «Сохранить».</p>
+            <div className="flex items-center gap-1">
+              <p className="font-semibold">Новая трата — одной строкой</p>
+              <InfoTip>Напишите, например, «такси 20»: форма откроется заполненной, останется нажать «Сохранить».</InfoTip>
+            </div>
             <Link {...addLink} className={`${buttonClasses('secondary', 'md')} mt-1 self-start`}>
               Записать трату
             </Link>
           </div>
           <div className="flex flex-col gap-1 border-t border-border pt-3">
-            <p className="font-semibold">Чтобы не пропускать дни</p>
-            <p className="text-sm text-muted">
-              Включите вечернее напоминание: если за день ничего не внесено, мы напомним. Напоминания приходят с сервера, поэтому нужен вход в аккаунт.
-            </p>
+            <div className="flex items-center gap-1">
+              <p className="font-semibold">Чтобы не пропускать дни</p>
+              <InfoTip>Включите вечернее напоминание: если за день ничего не внесено, мы напомним. Напоминания приходят с сервера, поэтому нужен вход в аккаунт.</InfoTip>
+            </div>
             <Link to="/settings?section=security" className={`${buttonClasses('secondary', 'md')} mt-1 self-start`}>
               Включить напоминание
             </Link>

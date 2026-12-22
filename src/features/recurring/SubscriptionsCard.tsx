@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { InfoTip } from '@/components/InfoTip';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Icon } from '@/components/Icon';
@@ -70,16 +71,18 @@ export function SubscriptionsCard({ items, open, onToggle, lookups, onCreate, on
       </h2>
       {!open && (
         <p className="px-1 text-sm text-muted">
-          Расходы, которые повторяются, но не заведены как регулярный платёж. В сумме {total} в год.
+          В сумме {total} в год.
           {risen > 0 && ` Подорожало: ${risen}.`}
         </p>
       )}
       {open && (
         <>
-          <p className="mb-2 px-1 text-sm text-muted">Эти расходы повторяются, но не заведены как регулярный платёж. Если это подписка — заведите её, и приложение напомнит о платеже.</p>
-          <p data-testid="subscriptions-total" className="mb-2 px-1 text-base font-semibold">
-            Всего в год: <span className="money">{total}</span>
-          </p>
+          <div className="mb-2 flex items-center gap-1 px-1">
+            <p data-testid="subscriptions-total" className="text-base font-semibold">
+              Всего в год: <span className="money">{total}</span>
+            </p>
+            <InfoTip>Эти расходы повторяются, но не заведены как регулярный платёж. Если это подписка — заведите её, и приложение напомнит о платеже.</InfoTip>
+          </div>
           <Card padding="none">
             <ul className="divide-y divide-border">
               {shown.map((c) => {

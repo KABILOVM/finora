@@ -179,7 +179,7 @@ describe('новый регулярный платёж', () => {
     await openPage();
     await openNew();
     setDateInput(startInput(), '2026-10-01');
-    expect(screen.queryByText(/сами не проводятся/)).toBeNull();
+    expect(screen.queryByText(/Платежи за прошлые даты сами не проводятся/)).toBeNull();
     await user.click(screen.getByRole('switch', { name: 'Проводить само' }));
     await waitFor(() => expect(screen.getByText(/Платежи за прошлые даты сами не проводятся/)).toBeInTheDocument());
   });

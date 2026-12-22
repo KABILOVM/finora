@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { InfoTip } from '@/components/InfoTip';
 import { Button } from '@/components/Button';
 import { inputClasses } from '@/components/Field';
 import { Icon } from '@/components/Icon';
@@ -273,7 +274,10 @@ export default function CustomSkinSheet({ skin, existing, onClose, onSaved }: Cu
               </button>
             )}
           </div>
-          <p className="mt-1.5 text-sm text-muted">Светлую и тёмную тему приложение соберёт само и проследит, чтобы текст читался.</p>
+          <p className="mt-1.5 text-sm text-muted">
+            Светлая и тёмная тема{' '}
+            <InfoTip className="align-middle">Светлую и тёмную тему приложение соберёт само и проследит, чтобы текст читался.</InfoTip>
+          </p>
         </fieldset>
 
         <Choice label="Шрифт заголовков" options={FONT_CHOICES} value={font} onChange={touch(setFont)} />

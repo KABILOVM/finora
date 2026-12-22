@@ -20,14 +20,14 @@ export function RatesBlock({ needs, base, texts, onChange }: RatesBlockProps) {
   if (needs.length === 0) return null;
   return (
     <section aria-labelledby="rates-h" className="flex flex-col gap-2">
-      <SectionHeader id="rates-h" className="mb-0">
+      <SectionHeader
+        id="rates-h"
+        className="mb-0"
+        info="Курс на дату операции неизвестен — все операции этой валюты будут пересчитаны по этому курсу (на отчёты в основной валюте влияет, остатки кошельков — нет)."
+      >
         Курсы
       </SectionHeader>
       <Card className="flex flex-col gap-4">
-        <p className="text-sm text-muted">
-          Курс на дату операции неизвестен — все операции этой валюты будут пересчитаны по этому курсу (на отчёты в основной валюте влияет,
-          остатки кошельков — нет).
-        </p>
         {needs.map((n) => {
           const text = texts[n.currency] ?? '';
           let error: string | null = null;

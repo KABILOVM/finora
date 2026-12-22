@@ -1,3 +1,4 @@
+import { InfoTip } from '@/components/InfoTip';
 import { Card } from '@/components/Card';
 import { Glyph } from '@/components/Glyph';
 import { formatMinor } from '@/domain/money';
@@ -17,9 +18,17 @@ export function PaceCard({ data }: { data: AnalyticsData }) {
   const { pace, budgetPaces, unusual, base, categories, month } = data;
   return (
     <Card aria-labelledby="analytics-pace" data-testid="pace-card" className="!py-4 md:!p-5">
-      <h2 id="analytics-pace" className="mb-3 text-base font-semibold">
-        Темп трат
-      </h2>
+      <div className="mb-3 flex items-center gap-1">
+        <h2 id="analytics-pace" className="text-base font-semibold">
+          Темп трат
+        </h2>
+        {pace && (
+          <InfoTip>
+            Считаем так: расходы ÷ прошедшие дни ({pace.elapsedDays} из {pace.totalDays}) × дней в месяце. Разовые крупные траты — аренда, покупка — искажают
+            прогноз.
+          </InfoTip>
+        )}
+      </div>
 
       {pace && (
         <div data-testid="pace-projection">
@@ -32,10 +41,6 @@ export function PaceCard({ data }: { data: AnalyticsData }) {
               В прошлом месяце целиком было <span className="money font-semibold text-text">{formatMinor(pace.previousMinor, base)}</span>
             </p>
           )}
-          <p className="mt-2 text-xs text-muted">
-            Считаем так: расходы ÷ прошедшие дни ({pace.elapsedDays} из {pace.totalDays}) × дней в месяце. Разовые крупные траты — аренда, покупка — искажают
-            прогноз.
-          </p>
         </div>
       )}
 

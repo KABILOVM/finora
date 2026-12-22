@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { InfoTip } from '@/components/InfoTip';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { EmptyState } from '@/components/EmptyState';
@@ -291,6 +292,7 @@ export default function RecurringPage() {
     <>
       <PageHeader
         title="Регулярные платежи"
+        info={rules.length > 0 ? `Платежи «Проводить само» записываются, когда вы открываете приложение. Платежи старше ${AUTO_POST_MAX_AGE_DAYS} дней сами не проводятся: они ждут вас в «Просроченных».` : undefined}
         // на самом узком телефоне (320 px) заголовок переносится на вторую строку, а не обрезается многоточием
         className="[&_h1]:whitespace-normal"
         actions={
@@ -328,7 +330,10 @@ export default function RecurringPage() {
             monthly !== undefined &&
             monthly.length > 0 && (
               <Card className="mb-6" data-testid="recurring-monthly" role="group" aria-label="Платежи по расписанию в месяц">
-                <p className="text-sm font-semibold text-muted">{filtering ? 'В месяц по фильтрам, примерно' : 'В месяц, примерно'}</p>
+                <div className="flex items-center gap-1">
+                  <p className="text-sm font-semibold text-muted">{filtering ? 'В месяц по фильтрам, примерно' : 'В месяц, примерно'}</p>
+                  <InfoTip>Платежи с разной периодичностью пересчитаны на месяц. Переводы и остановленные платежи не входят.</InfoTip>
+                </div>
                 <ul className="mt-1 flex flex-col gap-2">
                   {monthly.map((m) => (
                     <li key={m.currency} className="flex flex-wrap items-baseline justify-between gap-x-4">
@@ -345,7 +350,6 @@ export default function RecurringPage() {
                     </li>
                   ))}
                 </ul>
-                <p className="mt-2 text-xs text-muted">Платежи с разной периодичностью пересчитаны на месяц. Переводы и остановленные платежи не входят.</p>
               </Card>
             )
           )}
@@ -462,13 +466,6 @@ export default function RecurringPage() {
             </Collapsible>
           )}
 
-          <p className="mt-2 flex items-start gap-2 text-sm text-muted">
-            <Icon name="info" size={16} className="mt-0.5 shrink-0" />
-            <span>
-              Платежи «Проводить само» записываются, когда вы открываете приложение. Платежи старше {AUTO_POST_MAX_AGE_DAYS} дней сами не проводятся:
-              они ждут вас в «Просроченных».
-            </span>
-          </p>
         </>
       )}
 

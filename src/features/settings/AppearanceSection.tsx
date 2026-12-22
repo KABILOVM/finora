@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { InfoTip } from '@/components/InfoTip';
 import { Button } from '@/components/Button';
 import { useHideAmounts } from '@/components/hideAmounts';
 import { Icon } from '@/components/Icon';
@@ -115,10 +116,12 @@ export function AppearanceSection() {
       )}
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p id="fx-label" className="font-medium">
-            Живой фон и эффекты
-          </p>
-          <p className="text-sm text-muted">Сезонные эффекты, а ещё снег, лепестки, огни и другие украшения образов. Выключите, если отвлекают или телефон греется.</p>
+          <div className="flex items-center gap-1">
+            <p id="fx-label" className="font-medium">
+              Живой фон и эффекты
+            </p>
+            <InfoTip>Сезонные эффекты, а ещё снег, лепестки, огни и другие украшения образов. Выключите, если отвлекают или телефон греется.</InfoTip>
+          </div>
         </div>
         <Switch checked={fx} onChange={() => setFx(!fx)} labelledBy="fx-label" />
       </div>
@@ -126,13 +129,15 @@ export function AppearanceSection() {
       {fx && (
         <div className="flex flex-col gap-2">
           <div>
-            <p className="font-medium">Сезонные эффекты</p>
-            <p className="text-sm text-muted">
+            <div className="flex items-center gap-1">
+              <p className="font-medium">Сезонные эффекты</p>
+              <InfoTip>
               Зимой идёт снег, весной летят лепестки, летом светит солнце и летит пух, осенью — листья. С 15 декабря по 10 января
               у всех включается Новый год: гирлянда, еловые ветки и салют в полночь; здесь его можно сменить или выключить. Снег, лепестки и листья ложатся на блоки;
-              нажмите на блок, чтобы стряхнуть.
-              {season === 'auto' && ` «Авто» выбирает по дате и по погоде (если в «Погоде» выбран город): дождь — дождь, снегопад — метель. Сейчас ${SEASON_TEXT[autoSeason(new Date(), weather)]}.`}
-            </p>
+              нажмите на блок, чтобы стряхнуть. «Авто» выбирает по дате и по погоде (если в «Погоде» выбран город): дождь — дождь, снегопад — метель.
+              </InfoTip>
+            </div>
+            {season === 'auto' && <p className="text-sm text-muted">Сейчас {SEASON_TEXT[autoSeason(new Date(), weather)]}</p>}
           </div>
           <ChipPicker ariaLabel="Сезонные эффекты" options={SEASON_OPTIONS} value={season} onChange={(v) => isSeasonPref(v) && setSeason(v)} />
           {festive && (
@@ -146,13 +151,16 @@ export function AppearanceSection() {
       {fx && (
         <div className="flex flex-col gap-2">
           <div>
-            <p className="font-medium">Качество снега</p>
+            <div className="flex items-center gap-1">
+              <p className="font-medium">Качество снега</p>
+              <InfoTip>
+                «Лёгкий» бережёт батарею, «Живой» — снег отзывается на палец, «Кино» — объёмный снег с глубиной. «Авто» выбирает по мощности устройства.
+              </InfoTip>
+            </div>
             <p className="text-sm text-muted">
-              «Лёгкий» бережёт батарею, «Живой» — снег отзывается на палец, «Кино» — объёмный снег с глубиной. «Авто» выбирает по мощности
-              устройства.
-              {snow === 'auto' && snowNow !== null && ` Сейчас — ${SNOW_TIER_TEXT[snowNow]}.`}
+              {snow === 'auto' && snowNow !== null && `Сейчас — ${SNOW_TIER_TEXT[snowNow]}.`}
               {/* выбран режим, а идёт другой: нет WebGL или он отказал — объясняем, а не молча подменяем */}
-              {snow !== 'auto' && snowNow !== null && snowNow !== snow && ` Сейчас — ${SNOW_TIER_TEXT[snowNow]}: «${SNOW_TIER_TEXT[snow]}» на этом устройстве не работает.`}
+              {snow !== 'auto' && snowNow !== null && snowNow !== snow && `Сейчас — ${SNOW_TIER_TEXT[snowNow]}: «${SNOW_TIER_TEXT[snow]}» на этом устройстве не работает.`}
             </p>
           </div>
           <ChipPicker ariaLabel="Качество снега" options={SNOW_OPTIONS} value={snow} onChange={(v) => isSnowQuality(v) && setSnow(v)} />
@@ -160,10 +168,12 @@ export function AppearanceSection() {
       )}
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p id="hide-amounts-label" className="font-medium">
-            Скрывать суммы
-          </p>
-          <p className="text-sm text-muted">Точки вместо цифр на всех экранах. Глаз на «Главной» делает то же. Выбор хранится на этом устройстве.</p>
+          <div className="flex items-center gap-1">
+            <p id="hide-amounts-label" className="font-medium">
+              Скрывать суммы
+            </p>
+            <InfoTip>Точки вместо цифр на всех экранах. Глаз на «Главной» делает то же. Выбор хранится на этом устройстве.</InfoTip>
+          </div>
         </div>
         <Switch checked={hidden} onChange={() => toggle()} labelledBy="hide-amounts-label" />
       </div>

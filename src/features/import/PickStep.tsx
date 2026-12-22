@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { InfoTip } from '@/components/InfoTip';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Icon } from '@/components/Icon';
@@ -33,12 +34,14 @@ export function PickStep({ onFile, error, disabled = false }: PickStepProps) {
   return (
     <div className="flex flex-col gap-4">
       <Card className="flex flex-col gap-2">
-        <h2 className="text-lg font-bold">Как выгрузить из Дзен-мани</h2>
+        <div className="flex items-center gap-1">
+          <h2 className="text-lg font-bold">Как выгрузить из Дзен-мани</h2>
+          <InfoTip>
+            Формат мы проверяли на образце. Если файл не читается, причина появится здесь; если не подошла часть строк — на следующем шаге, с номерами строк: их
+            можно поправить в файле и загрузить его ещё раз, добавленное не повторится.
+          </InfoTip>
+        </div>
         <p>Выгрузите операции в CSV на сайте или в приложении Дзен-мани, затем выберите файл ниже.</p>
-        <p className="text-sm text-muted">
-          Формат мы проверяли на образце. Если файл не читается, причина появится здесь; если не подошла часть строк — на следующем шаге, с
-          номерами строк: их можно поправить в файле и загрузить его ещё раз, добавленное не повторится.
-        </p>
       </Card>
 
       <Card
@@ -73,7 +76,7 @@ export function PickStep({ onFile, error, disabled = false }: PickStepProps) {
 
       <p className="flex items-start gap-2 px-1 text-sm text-muted">
         <Icon name="lock" size={18} className="mt-0.5 shrink-0" />
-        <span>Файл читается прямо на этом устройстве и никуда не отправляется, интернет для разбора не нужен.</span>
+        <span>Файл читается на этом устройстве и никуда не отправляется.</span>
       </p>
       <p className="px-1 text-sm text-muted">
         Резервная копия сохранит ваши данные на случай сбоя, но импорт не откатит: загрузка копии добавляет данные и ничего не удаляет.{' '}

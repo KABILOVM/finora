@@ -100,6 +100,7 @@ export function SplitBillSheet({ base, onClose }: SplitBillSheetProps) {
       open
       onClose={onClose}
       title="Разделить счёт"
+      info="Вы заплатили за всех. Ваша доля запишется расходом, а друзья будут вам должны свои доли."
       isDirty={dirty}
       footer={
         <Button fullWidth loading={busy} disabled={!wallet} onClick={() => void submit()}>
@@ -107,7 +108,6 @@ export function SplitBillSheet({ base, onClose }: SplitBillSheetProps) {
         </Button>
       }
     >
-      <p className="mb-3 text-sm text-muted">Вы заплатили за всех. Ваша доля запишется расходом, а друзья будут вам должны свои доли.</p>
       {errors.form && (
         <Notice tone="danger" role="alert" className="mb-3">
           {errors.form}

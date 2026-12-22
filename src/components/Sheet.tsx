@@ -1,3 +1,4 @@
+import { InfoTip } from '@/components/InfoTip';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/cn';
@@ -9,7 +10,9 @@ export interface SheetProps {
   open: boolean;
   onClose: () => void;
   /** Заголовок (читается скринридером как название окна). */
-  title: string;
+    title: string;
+  /** Как устроено это окно: длинное пояснение под значком «i» рядом с крестиком. */
+  info?: ReactNode;
   children?: ReactNode;
   /** Закреплённая нижняя часть (кнопки действий). */
   footer?: ReactNode;
@@ -49,6 +52,7 @@ export function Sheet({
   open,
   onClose,
   title,
+  info,
   children,
   footer,
   headerAction,
@@ -209,6 +213,7 @@ export function Sheet({
             {title}
           </h2>
           <div className="flex shrink-0 items-center gap-1">
+            {info && <InfoTip className="mr-1">{info}</InfoTip>}
             {headerAction}
             {dismissible && <IconButton icon="close" label={closeLabel} onClick={requestClose} className="-mr-2" />}
           </div>

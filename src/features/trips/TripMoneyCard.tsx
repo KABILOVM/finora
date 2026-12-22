@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { InfoTip } from '@/components/InfoTip';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { TextInput } from '@/components/Field';
@@ -144,7 +145,10 @@ export function TripMoneyCard({ money, expenseMinor, active, onExchange }: { mon
         Деньги поездки
       </h2>
       {wallets.length === 0 ? (
-        <p className="text-sm text-muted">Обменяйте сомони на валюту поездки: курс вашего обмена станет основой трат, а в форме траты сразу видно, сколько это в сомони.</p>
+        <p className="text-sm text-muted">
+          Обменяйте сомони на валюту поездки{' '}
+          <InfoTip className="align-middle">Курс вашего обмена станет основой трат, а в форме траты сразу видно, сколько это в сомони.</InfoTip>
+        </p>
       ) : (
         <ul className="flex flex-col divide-y divide-border">
           {wallets.map((w) => (

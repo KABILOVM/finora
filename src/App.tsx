@@ -23,13 +23,15 @@ import AutoPostRunner from '@/features/recurring/AutoPostRunner';
 import { CatalogOfferLoader } from '@/features/categories/catalog/CatalogOfferLoader';
 import { WhatsNew } from '@/features/whatsnew/WhatsNew';
 import { OnboardingGate } from '@/features/onboarding/OnboardingGate';
-import { InstallPrompt } from '@/install/InstallPrompt';
+
 import PushKeeper from '@/push/PushKeeper';
 import { AppShell } from '@/layout/AppShell';
 import { ADD_PATH } from '@/layout/nav';
 import { useDocumentTitle } from '@/layout/documentTitle';
 
 // Страницы подгружаются лениво: на старте грузится только каркас.
+// Окно установки нужно не сразу и не всем. Файл не загрузился — просто не предлагаем: приложение из-за этого падать не должно.
+const InstallPrompt = lazy(() => import('@/install/InstallPrompt').catch(() => ({ default: () => null })));
 const HomePage = lazy(() => import('@/features/home/HomePage'));
 const TransactionsPage = lazy(() => import('@/features/transactions/TransactionsPage'));
 const WalletsPage = lazy(() => import('@/features/wallets/WalletsPage'));
@@ -131,7 +133,9 @@ export function AppRoutes() {
       <AutoPostRunner />
       <BudgetAlerts />
       <PushKeeper />
-      <InstallPrompt />
+            <Suspense fallback={null}>
+        <InstallPrompt />
+      </Suspense>
       <Routes location={pagesLocation}>
         {/* Экран входа показывает сама сборка (src/app), пока никто не вошёл; сюда попадают уже вошедшие. */}
         <Route path="/login" element={<Navigate to="/" replace />} />

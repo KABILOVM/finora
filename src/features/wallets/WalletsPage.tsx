@@ -191,6 +191,7 @@ export default function WalletsPage() {
     <>
       <PageHeader
         title="Кошельки"
+        info="Остаток нигде не хранится: он считается из начального остатка и операций, поэтому не может «разъехаться»."
         actions={
           <Button icon="plus" onClick={() => setSheet({ kind: 'new' })} disabled={!base}>
             Добавить
@@ -347,13 +348,6 @@ export default function WalletsPage() {
             </Card>
           )}
         </section>
-      )}
-
-      {wallets.length > 0 && (
-        <p className="mt-6 flex items-start gap-2 text-sm text-muted">
-          <Icon name="info" size={16} className="mt-0.5 shrink-0" />
-          <span>Остаток нигде не хранится: он считается из начального остатка и операций, поэтому не может «разъехаться».</span>
-        </p>
       )}
 
       {sheet && base && (

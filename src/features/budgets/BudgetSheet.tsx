@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { InfoTip } from '@/components/InfoTip';
 import { AmountInput } from '@/components/AmountInput';
 import { Button } from '@/components/Button';
 import { Field, inputClasses } from '@/components/Field';
@@ -302,9 +303,14 @@ export function BudgetSheet({ budget, base, budgets, categories, names, onClose 
             }}
           />
           <p className="text-center text-sm text-muted">
-            {wrongCurrency
-              ? `Раньше лимит был в ${budget.currency}. Укажите сумму в ${base} — основной валюте сейчас.`
-              : `Сумма в основной валюте (${base}). Лимит действует каждый месяц, пока вы его не измените.`}
+            {wrongCurrency ? (
+              `Раньше лимит был в ${budget.currency}. Укажите сумму в ${base} — основной валюте сейчас.`
+            ) : (
+              <>
+                Лимит на месяц{' '}
+                <InfoTip className="align-middle">{`Сумма в основной валюте (${base}). Лимит действует каждый месяц, пока вы его не измените.`}</InfoTip>
+              </>
+            )}
           </p>
         </div>
       </div>

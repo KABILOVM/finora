@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { InfoTip } from '@/components/InfoTip';
 import { Badge } from '@/components/Badge';
 import { Card } from '@/components/Card';
 import { Icon } from '@/components/Icon';
@@ -226,10 +227,11 @@ export default function ConverterPage() {
       </section>
 
       <section aria-labelledby="rates-title" className="mt-6">
-        <div className="mb-2 flex items-end justify-between gap-3">
+        <div className="mb-2 flex items-center gap-1">
           <h2 id="rates-title" className="text-lg font-bold">
             Все курсы к {from}
           </h2>
+          <InfoTip>Источники: Национальный банк Таджикистана и открытые курсы currency-api. Работает и без интернета по последним сохранённым.</InfoTip>
         </div>
         <div className="relative mb-3">
           <Icon name="search" size={20} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
@@ -278,7 +280,6 @@ export default function ConverterPage() {
             </ul>
           )}
         </Card>
-        <p className="mt-3 text-center text-xs text-muted">Источники: Национальный банк Таджикистана и открытые курсы currency-api. Работает и без интернета по последним сохранённым.</p>
       </section>
 
       <CurrencyPicker

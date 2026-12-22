@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { InfoTip } from '@/components/InfoTip';
 import { Button } from '@/components/Button';
 import { Glyph } from '@/components/Glyph';
 import { MoneyText } from '@/components/MoneyText';
@@ -64,9 +65,13 @@ export function CategoryCompare({ deltas, categories, base, month, totalMinor, c
     <>
       {compareDays !== null && (
         <p className="mb-1 text-sm text-muted" data-testid="compare-note">
-          {ready
-            ? `Месяц ещё идёт, поэтому сравниваем с числами 1–${compareDays} прошлого месяца, а не со всем месяцем.`
-            : 'Месяц только начался: сравнение с прошлым месяцем появится через пару дней.'}
+          {ready ? (
+            <>
+              Сравниваем с 1–{compareDays} числом прошлого месяца <InfoTip className="align-middle">Месяц ещё идёт, поэтому сравниваем с числами 1–{compareDays} прошлого месяца, а не со всем месяцем.</InfoTip>
+            </>
+          ) : (
+            'Месяц только начался: сравнение с прошлым месяцем появится через пару дней.'
+          )}
         </p>
       )}
       <ul className="flex flex-col divide-y divide-border" aria-label="Расходы по категориям">
