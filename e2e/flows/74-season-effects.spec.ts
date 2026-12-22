@@ -134,6 +134,8 @@ test.describe('74. Сезонные эффекты', () => {
     await expect(page.locator('[data-season-layer="newyear"]')).toHaveCount(1);
     await expect(page.locator('.hero-garland .festive-glow')).toHaveCount(4);
     await expect(page.locator('.festive'), 'вторая гирлянда под шапкой не нужна').toBeHidden();
+    const hat = await page.locator('.brand-logo:visible').evaluate((el) => getComputedStyle(el, '::after').backgroundImage);
+    expect(hat, 'на знаке — шапка Деда Мороза').toContain('url(');
     await expect(page.locator('[data-home-grid]')).toBeVisible();
     // гирлянда (провод и лампы — около 30 px) висит на карточке «Всего» над подписью и суммой, а не поверх них
     const gap = await page.evaluate(() => document.querySelector('.hero-label')!.getBoundingClientRect().top - document.querySelector('.hero-garland .festive-wire')!.getBoundingClientRect().top);

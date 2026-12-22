@@ -51,7 +51,9 @@ export function SideNav({ status }: { status?: ReactNode }) {
   return (
     <aside className="fixed bottom-3 left-3 top-3 z-30 hidden w-60 flex-col gap-2 overflow-hidden rounded-3xl border border-border/70 bg-surface/70 px-3 py-4 shadow-card backdrop-blur-xl md:flex">
       <div className="flex items-center gap-3 px-3">
-        <Logo size={36} />
+        <span className="brand-logo">
+          <Logo size={36} />
+        </span>
         <Wordmark className="text-xl" />
       </div>
       <Link {...addLink} className={cn(buttonClasses('primary', 'md', true), 'whitespace-nowrap')}>

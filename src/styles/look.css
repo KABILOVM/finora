@@ -1751,6 +1751,22 @@ html[data-skin='custom'][data-hero-photo] .skin-hero::after {
   left: 0;
   max-width: none;
 }
+/* Шапка Деда Мороза на знаке (шапка телефона и боковая панель): выходит за верхний и левый край плитки, места не занимает. Рисунок в координатах знака 48 × 48. */
+.brand-logo {
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+}
+.festive ~ * .brand-logo::after {
+  content: '';
+  position: absolute;
+  left: -25%;
+  top: -41.67%;
+  width: 116.67%;
+  height: 83.33%;
+  background: url('../assets/festive/santa-hat.svg') center / 100% 100% no-repeat;
+  pointer-events: none;
+}
 /* Гирлянда на карточке «Всего»: сам блок держит место под лампы, рисунок стоит по верхнему краю карточки. */
 .hero-garland {
   height: 1.25rem;
