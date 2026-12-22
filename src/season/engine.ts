@@ -352,7 +352,8 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
         follow(700); // новые блоки обычно «всплывают» с новой страницей: пока едут, ставим лежащее на место каждый кадр
       }
       l.index = index++;
-      l.corner = accentCorner(l.index);
+      // на карточке «Всего» под Новый год уже висят гирлянда и ветки (HeroGarland.tsx)
+      l.corner = el.querySelector('.hero-garland') ? null : accentCorner(l.index);
     }
     for (const [el, l] of ledges) if (!seen.has(el)) drop(l);
   };

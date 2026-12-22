@@ -132,10 +132,11 @@ test.describe('74. Сезонные эффекты', () => {
     await page.addInitScript(() => localStorage.setItem('finora-season', 'newyear'));
     await openApp(page);
     await expect(page.locator('[data-season-layer="newyear"]')).toHaveCount(1);
-    await expect(page.locator('.festive-glow')).toHaveCount(4);
+    await expect(page.locator('.hero-garland .festive-glow')).toHaveCount(4);
+    await expect(page.locator('.festive'), 'вторая гирлянда под шапкой не нужна').toBeHidden();
     await expect(page.locator('[data-home-grid]')).toBeVisible();
-    // гирлянда (провод и лампы — около 30 px) висит над первым блоком, а не на нём
-    const gap = await page.evaluate(() => document.querySelector('[data-home-grid]')!.getBoundingClientRect().top - document.querySelector('.festive-wire')!.getBoundingClientRect().top);
+    // гирлянда (провод и лампы — около 30 px) висит на карточке «Всего» над подписью и суммой, а не поверх них
+    const gap = await page.evaluate(() => document.querySelector('.hero-label')!.getBoundingClientRect().top - document.querySelector('.hero-garland .festive-wire')!.getBoundingClientRect().top);
     expect(gap).toBeGreaterThan(28);
 
     const start = page.getByRole('button', { name: 'Запустить салют' });
@@ -152,8 +153,9 @@ test.describe('74. Сезонные эффекты', () => {
     await expect(sky).toHaveCount(0);
     await expect(start).toBeVisible();
 
-    // та же кнопка есть в настройках
+    // на остальных страницах гирлянда — под шапкой; кнопка салюта есть и в настройках
     await page.goto('/#/settings');
+    await expect(page.locator('.festive .festive-glow').first()).toBeVisible();
     await page.getByRole('button', { name: 'Запустить салют' }).click();
     await expect(sky).toBeVisible();
   });

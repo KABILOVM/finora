@@ -1745,11 +1745,28 @@ html[data-skin='custom'][data-hero-photo] .skin-hero::after {
   overflow: hidden;
   pointer-events: none;
 }
-.festive canvas {
+:is(.festive, .hero-garland) canvas {
   position: absolute;
   top: 0;
   left: 0;
   max-width: none;
+}
+/* Гирлянда на карточке «Всего»: сам блок держит место под лампы, рисунок стоит по верхнему краю карточки. */
+.hero-garland {
+  height: 1.25rem;
+  pointer-events: none;
+}
+/* Раз гирлянда висит на карточке, под шапкой второй нет, и лишний отступ страницы не нужен. */
+.festive:has(~ * .hero-garland) {
+  display: none;
+}
+.festive ~ * #main:has(.hero-garland) {
+  padding-top: 0.5rem;
+}
+@media (min-width: 768px) {
+  .festive ~ * #main:has(.hero-garland) {
+    padding-top: 2rem;
+  }
 }
 /* Лампы разгораются и гаснут плавно; у четырёх цветов разные периоды, поэтому рисунок не повторяется. */
 @keyframes festive-lamp {
