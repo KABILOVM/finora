@@ -40,7 +40,7 @@ export function BulkCategorySheet({ kind, count, categories, saving = false, onA
       }
     >
       <p className="mb-3 text-muted">
-        {kind === 'income' ? 'Категория дохода' : 'Категория расхода'} будет поставлена всем выбранным операциям. Прежние можно вернуть кнопкой «Отменить».
+        Поставим всем выбранным. Вернуть можно кнопкой «Отменить».
       </p>
       <CategoryPicker kind={kind} options={options} value={picked} onChange={setPicked} expanded />
     </Sheet>

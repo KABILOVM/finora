@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { InfoTip } from '@/components/InfoTip';
 import { AmountInput } from '@/components/AmountInput';
 import { Button } from '@/components/Button';
 import { MoneyText } from '@/components/MoneyText';
@@ -122,8 +123,8 @@ function BankCheck({ wallet, totalMinor }: { wallet: LocalRow<Wallet>; totalMino
             Исправить остаток
           </Button>
           <p className="text-sm text-muted">
-            Или запишите разницу сегодняшним числом: «Корректировка остатка» появится в истории операций, но не будет считаться доходом или
-            расходом.
+            Или запишите разницу сегодняшним числом{' '}
+            <InfoTip className="align-middle">«Корректировка остатка» появится в истории операций, но не будет считаться доходом или расходом.</InfoTip>
           </p>
           <Button variant="secondary" onClick={() => void adjust()} loading={busy}>
             Записать корректировкой
@@ -163,8 +164,9 @@ export function ReconcileSheet({ wallet, onClose }: { wallet: LocalRow<Wallet>; 
       {result !== null && result !== 'overflow' && (
         <div>
           <BankCheck wallet={wallet} totalMinor={result.totalMinor} />
-          <p className="mb-2 text-muted">
-            Остаток = начальный остаток + доходы − расходы + переводы на кошелёк − переводы с кошелька. Удалённые операции не считаются.
+          <p className="mb-2 flex items-center gap-1 text-muted">
+            Из чего сложился остаток
+            <InfoTip>Остаток = начальный остаток + доходы − расходы + переводы на кошелёк − переводы с кошелька. Удалённые операции не считаются.</InfoTip>
           </p>
           <div className="divide-y divide-border">
             <Line label="Начальный остаток">

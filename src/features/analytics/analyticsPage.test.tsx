@@ -212,7 +212,8 @@ describe('«Темп трат» для идущего месяца', () => {
     // 124,50 за 15 дней из 31 → floor(12 450 × 31 ÷ 15) = 25 730 → 257,30
     const projection = tid('pace-projection')!;
     expect(text(projection)).toContain(`≈ ${fmt(25_730)}`);
-    expect(text(projection)).toContain('(15 из 31)');
+    // как посчитано — под «i» у заголовка карточки
+    expect(text(tid('pace-card'))).toContain('(15 из 31)');
     expect(text(tid('pace-previous'))).toBe(`В прошлом месяце целиком было ${fmt(4_700)}`);
   });
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { InfoTip } from '@/components/InfoTip';
 import { Button } from '@/components/Button';
 import { TextArea } from '@/components/Field';
 import { Sheet } from '@/components/Sheet';
@@ -225,7 +226,7 @@ export function DictateExpensesSheet({
         <div className={phase === 'recording' ? 'hidden' : undefined}>
           <TextArea
             label="Что произошло"
-            hint="Нажмите «Продиктовать» и расскажите как удобно: «такси двадцать пять сомони, продукты в Корзинке триста картой Алиф, комиссия пять, получил зарплату пять тысяч, перевёл с карты на наличные тысячу». Или наберите текст"
+            info="Нажмите «Продиктовать» и расскажите как удобно: «такси двадцать пять сомони, продукты в Корзинке триста картой Алиф, комиссия пять, получил зарплату пять тысяч, перевёл с карты на наличные тысячу». Или наберите текст"
             value={text}
             onChange={(e) => {
               setText(e.target.value);
@@ -267,7 +268,8 @@ export function DictateExpensesSheet({
               today={today}
               errors={errors}
             />
-            <p className="mt-2 text-sm text-muted">Неверно распознано? Поправьте текст выше и нажмите «Разобрать» снова — правки в списке при этом сбросятся.</p>
+            <p className="mt-2 text-sm text-muted">Неверно распознано?{' '}
+              <InfoTip className="align-middle">Поправьте текст выше и нажмите «Разобрать» снова — правки в списке при этом сбросятся.</InfoTip></p>
           </section>
         )}
       </div>

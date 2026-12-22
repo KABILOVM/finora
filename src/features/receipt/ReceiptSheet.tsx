@@ -137,6 +137,7 @@ export function ReceiptSheet({ wallets, base, categories, defaultWalletId, today
       dismissible={!saving && stage !== 'analyzing'}
       isDirty={stage === 'edit'}
       title="Чек по позициям"
+      info="Сфотографируйте чек или выберите снимок из галереи: приложение прочитает позиции и разложит их по категориям, а вы проверите. На каждую категорию — свой расход."
       footer={
         stage === 'edit' && draft ? (
           <div className="flex flex-col gap-2">
@@ -156,10 +157,6 @@ export function ReceiptSheet({ wallets, base, categories, defaultWalletId, today
 
       {stage === 'start' && (
         <div className="flex flex-col gap-3">
-          <p className="text-sm text-muted">
-            Сфотографируйте чек или выберите снимок из галереи: приложение прочитает позиции и разложит их по категориям, а вы проверите.
-            На каждую категорию — свой расход.
-          </p>
           {error && (
             <Notice tone="danger" role="alert">
               {error}

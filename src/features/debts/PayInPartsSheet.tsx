@@ -262,7 +262,7 @@ export function PayInPartsSheet({ debt, state, onClose }: PayInPartsSheetProps) 
             />
             <ToggleRow
               label="Проводить само"
-              hint="Платёж запишется в день срока, когда вы откроете приложение. Иначе он будет ждать в «Платежах»."
+              info="Платёж запишется в день срока, когда вы откроете приложение. Иначе он будет ждать в «Платежах»."
               checked={autoPost}
               onChange={setAutoPost}
             />

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { InfoTip } from '@/components/InfoTip';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { ChipPicker } from '@/components/ChipPicker';
@@ -45,13 +46,11 @@ export function RoundUpCard({ base, goals, wallets }: RoundUpCardProps) {
 
   return (
     <Card aria-labelledby="round-up-title" data-testid="round-up-card" className="flex flex-col gap-3">
-      <div>
+      <div className="flex items-center gap-1">
         <h3 id="round-up-title" className="text-sm font-semibold text-muted">
           Копилка из мелочи
         </h3>
-        <p className="mt-1 text-sm text-muted">
-          Каждую трату округляем вверх до шага, разница копится. Когда наберётся, одним переводом откладываете её на цель.
-        </p>
+        <InfoTip>Каждую трату округляем вверх до шага, разница копится. Когда наберётся, одним переводом откладываете её на цель.</InfoTip>
       </div>
 
       {eligible.length > 1 && (

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { InfoTip } from '@/components/InfoTip';
 import { Button, buttonClasses } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { EmptyState } from '@/components/EmptyState';
@@ -126,7 +127,8 @@ export default function TemplatesPage() {
         </ul>
       </Card>
       <p className="px-1 pt-3 text-sm text-muted">
-        {templates.length} из {TEMPLATES_MAX}. Шаблоны лежат только на этом устройстве: на другом телефоне их нужно завести заново.
+        {templates.length} из {TEMPLATES_MAX}{' '}
+        <InfoTip className="align-middle">Шаблоны лежат только на этом устройстве: на другом телефоне их нужно завести заново.</InfoTip>
       </p>
       <NameDialog
         open={renaming !== null}

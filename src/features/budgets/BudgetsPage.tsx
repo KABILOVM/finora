@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { InfoTip } from '@/components/InfoTip';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { EmptyState } from '@/components/EmptyState';
@@ -182,7 +183,8 @@ export default function BudgetsPage() {
         <MonthSwitcher month={month} max={currentMonth} onChange={(m) => setPicked(m === currentMonth ? null : m)} />
         {month !== currentMonth && active.length > 0 && (
           <p data-testid="budgets-past-note" className="mb-2 px-1 text-sm text-muted">
-            Лимиты действуют на каждый месяц: прошлые месяцы считаются по сегодняшним суммам лимитов.
+            Прошлый месяц по сегодняшним лимитам{' '}
+            <InfoTip className="align-middle">Лимиты действуют на каждый месяц: прошлые месяцы считаются по сегодняшним суммам лимитов.</InfoTip>
           </p>
         )}
         <LevelChips items={progress.ok ? progress.items : []} />
@@ -243,10 +245,12 @@ export default function BudgetsPage() {
                 <li className="px-4 py-3.5">
                   <div className="flex items-center gap-3">
                     <Glyph value="➖" size={44} />
-                    <span className="min-w-0 flex-1 font-semibold">Без лимита</span>
+                    <span className="flex min-w-0 flex-1 items-center gap-1">
+                      <span className="font-semibold">Без лимита</span>
+                      <InfoTip>Расходы месяца вне лимитов по категориям, в том числе комиссии и «Без категории».</InfoTip>
+                    </span>
                     <span className="money shrink-0 text-lg font-bold tabular-nums">{formatMinor(progress.unlimitedMinor, base)}</span>
                   </div>
-                  <p className="mt-1.5 text-sm text-muted">Расходы месяца вне лимитов по категориям, в том числе комиссии и «Без категории».</p>
                 </li>
               )}
             </ul>

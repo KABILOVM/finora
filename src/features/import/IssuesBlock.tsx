@@ -95,12 +95,16 @@ export function ReviewBlock({ review }: { review: readonly RowIssue[] }) {
   if (review.length === 0) return null;
   return (
     <section aria-labelledby="review-h" className="flex flex-col gap-2">
-      <SectionHeader id="review-h" className="mb-0">
+      <SectionHeader
+        id="review-h"
+        className="mb-0"
+        info="Мы не стали гадать. Исправьте эти строки в файле и загрузите файл ещё раз — добавленное повторно не добавится."
+      >
         Нужно проверить ({review.length})
       </SectionHeader>
       <Card className="flex flex-col gap-2">
         <p className="text-sm text-muted">
-          Эти строки не будут добавлены: мы не стали гадать. Исправьте их в файле и загрузите файл ещё раз — добавленное повторно не добавится.
+          Эти строки не будут добавлены.
         </p>
         {review.length <= REVIEW_FLAT_MAX ? (
           <ul className="divide-y divide-border" aria-label="Строки, которые нужно проверить">

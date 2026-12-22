@@ -1,8 +1,9 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@/components/testUtils';
 import { SceneHost } from '@/scene/SceneHost';
-import { readSeasonPref, readSnowQuality, saveFxPref, saveSeasonPref, saveSkinPref, saveSnowQuality } from '@/theme';
+import { readSeasonPref, saveFxPref, saveSeasonPref, saveSkinPref } from '@/theme';
 import { launchSalute } from './salute';
+import { readSnowQuality, saveSnowQuality } from './snowQuality';
 import { SeasonHost } from './SeasonHost';
 
 // погода берётся из хранилища города; здесь её подставляет тест
@@ -62,6 +63,47 @@ describe('выбор сезонных эффектов хранится на у�
     expect(localStorage.getItem('finora-season')).toBeNull();
     localStorage.setItem('finora-season', 'метель');
     expect(readSeasonPref()).toBe('auto');
+  });
+});
+
+describe('Новый год включается у всех', () => {
+  const at = (iso: string) => vi.setSystemTime(new Date(`${iso}T12:00:00`));
+
+  it('прежний выбор на праздники уступает «Авто», а после них возвращается', () => {
+    for (const pref of ['off', 'winter'] as const) {
+      at('2026-11-18');
+      act(() => saveSeasonPref(pref));
+      at('2026-12-14');
+      expect(readSeasonPref(), pref).toBe(pref);
+      for (const day of ['2026-12-15', '2027-01-10']) {
+        at(day);
+        expect(readSeasonPref(), `${pref} ${day}`).toBe('auto');
+      }
+      at('2027-01-11');
+      expect(readSeasonPref(), pref).toBe(pref);
+    }
+  });
+
+  it('выбор, сделанный в праздники, действует до их конца; на следующий год праздник снова включается', () => {
+    at('2026-12-20');
+    act(() => saveSeasonPref('off'));
+    expect(readSeasonPref()).toBe('off');
+    at('2027-01-05');
+    expect(readSeasonPref()).toBe('off');
+    at('2027-12-20');
+    expect(readSeasonPref()).toBe('auto');
+  });
+
+  it('на экране: у выключившего эффекты осенью 22 декабря идёт новогодний снег', () => {
+    act(() => saveSkinPref('classic'));
+    act(() => saveSeasonPref('off'));
+    at('2026-12-22');
+    render(<SeasonHost />);
+    expect(layer()?.getAttribute('data-season-layer')).toBe('newyear');
+    expect(document.querySelector('.festive')).not.toBeNull();
+    act(() => saveSeasonPref('off'));
+    expect(layer()).toBeNull();
+    expect(document.querySelector('.festive')).toBeNull();
   });
 });
 

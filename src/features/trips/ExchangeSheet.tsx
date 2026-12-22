@@ -219,6 +219,7 @@ function ExchangeForm({ money, preset, onClose, wallets, settings, balances }: F
       open
       onClose={onClose}
       title="Обмен валюты"
+      info={`Отдали X, получили Y: курс посчитается сам и станет основой трат поездки «${money.label}». Кошелёк для новой валюты заведётся сам.`}
       isDirty={dirty}
       dismissible={!saving}
       footer={
@@ -228,10 +229,6 @@ function ExchangeForm({ money, preset, onClose, wallets, settings, balances }: F
       }
     >
       <div className="flex flex-col gap-4" data-testid="exchange-sheet">
-        <p className="text-sm text-muted">
-          Отдали X, получили Y: курс посчитается сам и станет основой трат поездки «{money.label}». Кошелёк для новой валюты заведётся сам.
-        </p>
-
         <Field id="ex-from" label="Откуда отдаёте">
           <select
             id="ex-from"

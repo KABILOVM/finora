@@ -111,6 +111,7 @@ export default function BudgetTemplateSheet({ base, budgets, onClose }: BudgetTe
       onClose={onClose}
       dismissible={!saving}
       title={title}
+      info={template ? undefined : 'Шаблон сам разложит ваш месячный доход по категориям и подскажет лимиты. Потом любой лимит можно поменять.'}
       footer={
         template ? (
           <div className="flex flex-col gap-2">
@@ -135,9 +136,6 @@ export default function BudgetTemplateSheet({ base, budgets, onClose }: BudgetTe
     >
       {!template ? (
         <div className="flex flex-col gap-3">
-          <p className="text-sm text-muted">
-            Шаблон сам разложит ваш месячный доход по категориям и подскажет лимиты. Потом любой лимит можно поменять.
-          </p>
           <ul aria-label="Шаблоны лимитов" className="flex flex-col gap-2">
             {BUDGET_TEMPLATES.map((t) => (
               <li key={t.id}>

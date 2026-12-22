@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { InfoTip } from '@/components/InfoTip';
 import { AmountInput } from '@/components/AmountInput';
 import { Button } from '@/components/Button';
 import { GlyphPicker } from '@/components/GlyphPicker';
@@ -209,11 +210,11 @@ export function CategorySheet({
         />
         {showParentField && (
           <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-semibold">Входит в</span>
+            <div className="flex items-center gap-1">
+              <span className="text-sm font-semibold">Входит в</span>
+              <InfoTip>Подкатегория нужна, чтобы расходы были точнее: «Коммунальные услуги» → «Вода», «Свет». В отчётах и лимитах она входит в родительскую категорию.</InfoTip>
+            </div>
             <IconSelect label="Входит в" options={parentOptions} value={parentId ?? NO_PARENT} onChange={pickParent} />
-            <p className="text-sm text-muted">
-              Подкатегория нужна, чтобы расходы были точнее: «Коммунальные услуги» → «Вода», «Свет». В отчётах и лимитах она входит в родительскую категорию.
-            </p>
           </div>
         )}
         {hasChildren && (
@@ -223,7 +224,7 @@ export function CategorySheet({
           <div className="flex flex-col gap-2">
             <ToggleRow
               label="Ежедневная категория"
-              hint="Её траты входят в среднюю трату в день: еда, дорога, продукты. Крупные покупки отмечать не нужно."
+              info="Её траты входят в среднюю трату в день: еда, дорога, продукты. Крупные покупки отмечать не нужно."
               checked={daily}
               onChange={(on) => {
                 setDaily(on);
@@ -240,9 +241,8 @@ export function CategorySheet({
               <div className="flex flex-col gap-1">
                 <AmountInput label="Лимит в день (необязательно)" currency={base} value={dailyLimit} onChange={setDailyLimit} />
                 <p className="text-center text-sm text-muted">
-                  {monthlyHint === null
-                    ? `Сумма в основной валюте (${base}). «В среднем не больше»: если сегодня потратили меньше, остаток переходит на завтра в пределах месяца.`
-                    : `≈ ${monthlyHint} в этом месяце. «В среднем не больше»: сэкономленное переходит на завтра в пределах месяца.`}
+                  {monthlyHint === null ? `В среднем не больше, ${base}` : `≈ ${monthlyHint} в этом месяце`}{' '}
+                  <InfoTip className="align-middle">«В среднем не больше»: если сегодня потратили меньше, остаток переходит на завтра в пределах месяца.</InfoTip>
                 </p>
               </div>
             )}

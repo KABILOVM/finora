@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { InfoTip } from '@/components/InfoTip';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { EmptyState } from '@/components/EmptyState';
@@ -276,7 +277,12 @@ export default function ShoppingPage() {
               )}
 
               <Card className="mb-4 flex items-center justify-between gap-3" data-testid="shopping-cart">
-                <span className="font-semibold">Итого в корзине</span>
+                <span className="flex items-center gap-1">
+              <span className="font-semibold">Итого в корзине</span>
+              <InfoTip>
+                Единицы: {Object.values(UNIT_LABEL).join(', ')}. Цены считаются в {base}; прошлые цены берутся из купленных позиций.
+              </InfoTip>
+            </span>
                 <span className="money text-xl font-bold" aria-live="polite">
                   {totals === null ? '—' : priceText(totals.cartMinor, base)}
                 </span>
@@ -286,9 +292,6 @@ export default function ShoppingPage() {
                 Подтвердить покупку
               </Button>
               {cartCount === 0 && <p className="mt-2 text-center text-sm text-muted">Отметьте купленное флажком и впишите цену с ценника.</p>}
-              <p className="mt-4 px-1 text-sm text-muted">
-                Единицы: {Object.values(UNIT_LABEL).join(', ')}. Цены считаются в {base}; прошлые цены берутся из купленных позиций.
-              </p>
             </>
           )}
         </>

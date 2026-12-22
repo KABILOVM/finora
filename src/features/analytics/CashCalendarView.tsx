@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { InfoTip } from '@/components/InfoTip';
 import { Card } from '@/components/Card';
 import { EmptyState } from '@/components/EmptyState';
 import { MoneyText } from '@/components/MoneyText';
@@ -19,15 +20,18 @@ const KIND_WORD: Record<CalendarEvent['kind'], string> = {
   'debt-receive': 'вернут долг',
 };
 
-function Check({ id, checked, disabled, onChange, label, hint }: { id: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void; label: string; hint?: string }) {
+function Check({ id, checked, disabled, onChange, label, hint, info }: { id: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void; label: string; hint?: string; info?: string }) {
   return (
-    <label htmlFor={id} className={`flex min-h-[44px] items-start gap-3 py-1 ${disabled ? 'opacity-60' : 'cursor-pointer'}`}>
-      <input id={id} type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-6 w-6 shrink-0 accent-brand" />
-      <span>
-        <span className="block font-medium">{label}</span>
-        {hint && <span className="block text-sm text-muted">{hint}</span>}
-      </span>
-    </label>
+    <div className="flex items-center gap-1">
+      <label htmlFor={id} className={`flex min-h-[44px] min-w-0 flex-1 items-start gap-3 py-1 ${disabled ? 'opacity-60' : 'cursor-pointer'}`}>
+        <input id={id} type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-6 w-6 shrink-0 accent-brand" />
+        <span>
+          <span className="block font-medium">{label}</span>
+          {hint && <span className="block text-sm text-muted">{hint}</span>}
+        </span>
+      </label>
+      {info && <InfoTip>{info}</InfoTip>}
+    </div>
   );
 }
 
@@ -141,9 +145,10 @@ export function CashCalendarView() {
           disabled={!usualKnown}
           onChange={setIncludeUsual}
           label="Тратить как обычно"
-          hint={usualKnown ? `Каждый день минус ${formatMinor(c.usualPerDayMinor ?? 0, c.base)}: столько в среднем уходит на повседневные траты (без регулярных платежей)` : 'Пока нет истории расходов, считать нечем'}
+          hint={usualKnown ? `Каждый день минус ${formatMinor(c.usualPerDayMinor ?? 0, c.base)}` : 'Пока нет истории расходов, считать нечем'}
+          info="Столько в среднем уходит на повседневные траты, без регулярных платежей."
         />
-        <Check id="cal-receivables" checked={includeReceivables} onChange={setIncludeReceivables} label="Мне вернут долги в срок" hint="Остаток долга «мне должны» придёт в день срока. Это только ожидание" />
+        <Check id="cal-receivables" checked={includeReceivables} onChange={setIncludeReceivables} label="Мне вернут долги в срок" info="Остаток долга «мне должны» придёт в день срока. Это только ожидание." />
       </Card>
 
       <Card aria-labelledby="calendar-chart-title" className="!py-4 md:!p-5">

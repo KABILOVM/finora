@@ -83,7 +83,7 @@ export default function FirstOperationCard({ wallets }: FirstOperationCardProps)
       <h2 id="first-op-title" className="text-lg font-bold">
         Запишите первую трату
       </h2>
-      <p className="mt-1 text-sm text-muted">Напишите одной строкой, на что и сколько. Остальное подставим, вы проверите и сохраните.</p>
+      <p className="mt-1 text-sm text-muted">Одной строкой: на что и сколько.</p>
       <form onSubmit={(e) => void submit(e)} className="mt-3 flex flex-col gap-2" noValidate>
         <div className="flex gap-2">
           <input

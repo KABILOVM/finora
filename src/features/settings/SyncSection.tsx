@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '@/auth/AuthProvider';
+import { InfoTip } from '@/components/InfoTip';
 import { Button } from '@/components/Button';
 import { useOnline } from '@/components/OnlineBadge';
 import { useToast } from '@/components/Toast';
@@ -94,11 +95,11 @@ export function SyncSection() {
 
       {rejected !== undefined && rejected.length > 0 && (
         <div className="mt-2 border-t border-border pt-3">
-          <h3 className="font-semibold text-danger">Сервер не принял записи: {rejected.length}</h3>
-          <p className="mt-1 text-sm text-muted">
-            Они остаются на этом устройстве, остальные данные отправляются как обычно. Если «Повторить» не помогает, запишите причину и
-            сообщите владельцу приложения.
-          </p>
+          <div className="flex items-center gap-1">
+            <h3 className="font-semibold text-danger">Сервер не принял записи: {rejected.length}</h3>
+            <InfoTip>Остальные данные отправляются как обычно. Если «Повторить» не помогает, запишите причину и сообщите владельцу приложения.</InfoTip>
+          </div>
+          <p className="mt-1 text-sm text-muted">Они остаются на этом устройстве.</p>
           <ul className="mt-2 flex flex-col gap-2">
             {rejected.map((r) => (
               <li key={`${r.table}:${r.id}`} className="rounded-xl bg-danger/5 p-3">

@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
+import { InfoTip } from '@/components/InfoTip';
 import { AmountInput } from '@/components/AmountInput';
 import { Button } from '@/components/Button';
 import { ChipPicker } from '@/components/ChipPicker';
@@ -293,7 +294,10 @@ export function WalletSheet({ wallet, defaultCurrency, otherNames, onClose, onAr
         )}
 
         <div className="flex flex-col gap-1">
-          <span className="text-sm font-semibold">Начальный остаток</span>
+          <div className="flex items-center gap-1">
+            <span className="text-sm font-semibold">Начальный остаток</span>
+            <InfoTip>Сколько денег уже лежало в кошельке до начала учёта. Дальше остаток считается сам.</InfoTip>
+          </div>
           <AmountInput
             label="Начальный остаток"
             currency={currency}
@@ -306,17 +310,12 @@ export function WalletSheet({ wallet, defaultCurrency, otherNames, onClose, onAr
               setError(null);
             }}
           />
-          <p className="text-center text-sm text-muted">
-            Сколько денег уже лежало в кошельке до начала учёта. Дальше остаток считается сам.
-          </p>
           {onReconcile && (
             <div className="mt-2 flex flex-col items-center gap-1">
               <Button variant="secondary" disabled={dirty || saving} onClick={onReconcile}>
                 Сверка остатка
               </Button>
-              <p className="text-center text-sm text-muted">
-                {dirty ? 'Сначала сохраните изменения.' : 'Покажет, из чего сложился остаток: начальный остаток, доходы, расходы и переводы.'}
-              </p>
+              {dirty && <p className="text-center text-sm text-muted">Сначала сохраните изменения.</p>}
             </div>
           )}
           {wallet && wallet.openingBalanceMinor < 0 && !openingTouched && (

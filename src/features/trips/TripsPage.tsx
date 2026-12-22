@@ -339,7 +339,8 @@ function StartForm({ trips, onStart }: { trips: readonly TripInfo[]; onStart: (t
           maxLength={80}
           autoComplete="off"
           error={error}
-          hint={tag ? `Новые операции получат метку #${tag}` : 'Пока поездка идёт, новые операции получают её метку в заметке'}
+          hint={tag ? `Новые операции получат метку #${tag}` : undefined}
+          info="Пока поездка идёт, новые операции получают её метку в заметке."
         />
         <TextInput
           label="Сколько дней (по желанию)"
@@ -349,7 +350,7 @@ function StartForm({ trips, onStart }: { trips: readonly TripInfo[]; onStart: (t
           autoComplete="off"
           placeholder="Например, 10"
           error={daysError}
-          hint="Тогда приложение подскажет, сколько можно тратить в день"
+          info="Тогда приложение подскажет, сколько можно тратить в день."
         />
         <Button type="submit" icon="plane" disabled={name.trim() === ''}>
           Начать

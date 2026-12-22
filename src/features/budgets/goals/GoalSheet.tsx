@@ -212,9 +212,7 @@ export function GoalSheet({ goal, base, savingsWallets, goals, onClose }: GoalSh
             }}
           />
           <p className="text-center text-sm text-muted">
-            {wrongCurrency
-              ? `Раньше цель была в ${goal.currency}. Укажите сумму в ${base} — основной валюте сейчас.`
-              : `Сумма в основной валюте (${base}): сколько должно накопиться к сроку.`}
+            {wrongCurrency ? `Раньше цель была в ${goal.currency}. Укажите сумму в ${base} — основной валюте сейчас.` : `Сколько накопить, ${base}`}
           </p>
         </div>
 
@@ -249,7 +247,7 @@ export function GoalSheet({ goal, base, savingsWallets, goals, onClose }: GoalSh
         </FieldGroup>
 
         <div className="flex flex-col gap-1.5">
-          <Field id="goal-wallet" label="Где копите" hint="можно не указывать">
+          <Field id="goal-wallet" label="Где копите" hint="можно не указывать" info="Накоплено — это остаток выбранного кошелька «Накопления»: пополняйте его переводом, и прогресс цели обновится сам. Без кошелька приложение не видит, сколько уже отложено, и считает с нуля.">
             <select id="goal-wallet" value={walletId} onChange={(e) => setWalletId(e.target.value)} className={`${inputClasses(false)} min-h-[48px]`}>
               <option value={NO_WALLET}>Не привязывать</option>
               {walletOptions.map((w) => (
@@ -259,10 +257,6 @@ export function GoalSheet({ goal, base, savingsWallets, goals, onClose }: GoalSh
               ))}
             </select>
           </Field>
-          <p className="text-sm text-muted">
-            Накоплено — это остаток выбранного кошелька «Накопления»: пополняйте его переводом, и прогресс цели обновится сам. Без кошелька приложение не
-            видит, сколько уже отложено, и считает с нуля.
-          </p>
           {wallets.length === 0 && (
             <p className="text-sm text-muted">
               Свободных кошельков «Накопления» в {base} нет. Завести его можно на экране{' '}

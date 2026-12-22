@@ -57,7 +57,7 @@ export function ReminderSheet({ name, text, onClose }: ReminderSheetProps) {
       <div className="flex flex-col gap-4">
         <TextArea
           label="Текст напоминания"
-          hint="Можно поправить. Приложение ничего не отправляет само: текст уйдёт, только когда вы выберете, куда."
+          info="Можно поправить. Приложение ничего не отправляет само: текст уйдёт, только когда вы выберете, куда."
           value={value}
           maxLength={TEXT_MAX}
           rows={4}

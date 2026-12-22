@@ -47,7 +47,7 @@ export function CurrencyStep({ onBack, onNext }: { onBack: () => void; onNext: (
       nextDisabled={!settings}
       nextLoading={busy}
     >
-      <Field id="onb-currency" label="Валюта" hint="Кошельки могут быть и в других валютах: их суммы пересчитаются по курсу.">
+      <Field id="onb-currency" label="Валюта" info="Кошельки могут быть и в других валютах: их суммы пересчитаются по курсу.">
         <select id="onb-currency" value={current} onChange={(e) => setCode(e.target.value)} className={`${inputClasses(false)} min-h-[52px]`}>
           {options.map((c) => (
             <option key={c.code} value={c.code}>

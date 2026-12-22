@@ -40,6 +40,14 @@ async function setWeather(page: Page, code: number, ageMs = 0): Promise<void> {
 }
 
 test.describe('74. Сезонные эффекты', () => {
+  // сезон в сценариях задан через хранилище; пометка «выбран в эти праздники» нужна, чтобы с 15 декабря по 10 января его не заменил Новый год
+  test.beforeEach(({ page }) =>
+    page.addInitScript(() => {
+      const now = new Date();
+      localStorage.setItem('finora-season-ny', String(now.getFullYear() + (now.getMonth() > 5 ? 1 : 0)));
+    }),
+  );
+
   test('зимой идёт снег и лежит на блоках, нажатие на блок стряхивает; «Выкл» в настройках убирает эффект', async ({ page }) => {
     // остальные сценарии идут с «уменьшить движение», при нём эффектов нет; здесь движение разрешено
     await page.emulateMedia({ reducedMotion: 'no-preference' });

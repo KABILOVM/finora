@@ -89,6 +89,7 @@ export function PurchasesSheet({ lines, onChange, currency, focusRid = null, err
       open
       onClose={onClose}
       title="Что куплено"
+      info="Впишите, что купили и за сколько: сумма операции станет суммой продуктов, а цены запомнятся для следующих покупок."
       footer={
         <div className="flex flex-col gap-2">
           {lines.length > 0 && (
@@ -107,7 +108,7 @@ export function PurchasesSheet({ lines, onChange, currency, focusRid = null, err
     >
       <div className="flex flex-col gap-4">
         <p className="text-sm text-muted">
-          Необязательно. Впишите, что купили и за сколько: сумма операции станет суммой продуктов, а цены запомнятся для следующих покупок.
+          Необязательно.
         </p>
 
         {lines.length > 0 && (

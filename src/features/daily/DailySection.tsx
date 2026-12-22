@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { InfoTip } from '@/components/InfoTip';
 import { buttonClasses } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { MoneyText } from '@/components/MoneyText';
@@ -18,11 +19,13 @@ export interface DailySectionProps {
 function Intro() {
   return (
     <Card data-testid="daily-intro">
-      <p className="font-semibold">Следите за ежедневными тратами</p>
-      <p className="mt-1 text-sm text-muted">
-        Отметьте категории (еда, дорога, продукты) как «ежедневные» и поставьте лимит в день. Приложение покажет, сколько вы тратите в день в среднем, сколько запаса накопилось и
-        где вышли за лимит. Крупные разовые покупки в среднее не попадают.
-      </p>
+      <div className="flex items-center gap-1">
+        <p className="font-semibold">Следите за ежедневными тратами</p>
+        <InfoTip>
+          Отметьте категории (еда, дорога, продукты) как «ежедневные» и поставьте лимит в день. Приложение покажет, сколько вы тратите в день в среднем, сколько запаса накопилось и
+          где вышли за лимит. Крупные разовые покупки в среднее не попадают.
+        </InfoTip>
+      </div>
       <Link to="/categories" className={`${buttonClasses('secondary', 'md')} mt-3`}>
         Выбрать категории
       </Link>

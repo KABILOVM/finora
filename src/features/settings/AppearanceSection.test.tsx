@@ -1,8 +1,8 @@
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, render, screen, user } from '@/components/testUtils';
+import { readSnowQuality, saveSnowQuality } from '@/season/snowQuality';
 import { SNOW_TIER_EVENT } from '@/season/snowTierNow';
-import { readSnowQuality, saveSnowQuality } from '@/theme';
 import { AppearanceSection } from './AppearanceSection';
 
 const reset = () => {

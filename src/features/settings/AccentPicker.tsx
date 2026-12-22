@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { InfoTip } from '@/components/InfoTip';
 import { Icon } from '@/components/Icon';
 import { cn } from '@/lib/cn';
 import { hexToRgb, normalizeHex, oklchToRgb, paletteFromHex, rgbToHex, rgbToOklch, triple } from '@/lib/palette';
@@ -121,9 +122,12 @@ function CustomColorPanel({ hex, onPick }: { hex: string; onPick: (hex: string) 
         </p>
       )}
       <div className="flex flex-col gap-1">
-        <label htmlFor={hueId} className="text-sm font-semibold text-text">
-          Оттенок
-        </label>
+        <div className="flex items-center gap-1">
+          <label htmlFor={hueId} className="text-sm font-semibold text-text">
+            Оттенок
+          </label>
+          <InfoTip>Остальные оттенки подберём сами и проследим, чтобы текст везде читался — и в светлой, и в тёмной теме.</InfoTip>
+        </div>
         <input
           id={hueId}
           type="range"
@@ -136,7 +140,6 @@ function CustomColorPanel({ hex, onPick }: { hex: string; onPick: (hex: string) 
           style={{ backgroundImage: HUE_TRACK }}
         />
       </div>
-      <p className="text-sm text-muted">Остальные оттенки подберём сами и проследим, чтобы текст везде читался — и в светлой, и в тёмной теме.</p>
     </div>
   );
 }

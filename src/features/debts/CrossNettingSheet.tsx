@@ -159,6 +159,7 @@ export function CrossNettingSheet({ lent, borrowed, base, onClose }: CrossNettin
       onClose={onClose}
       dismissible={!saving}
       title="Взаимозачёт в разных валютах"
+      info="Долги в разных валютах зачитываются по курсу: меньшая сторона гасится целиком, большая уменьшается на эквивалент. Деньги в кошельке не изменятся: один платёж придёт, а другой уйдёт на ту же сумму. В доходы и расходы месяца они не попадут."
       footer={
         <div className="flex flex-col gap-2">
           {errors.form && (
@@ -174,9 +175,7 @@ export function CrossNettingSheet({ lent, borrowed, base, onClose }: CrossNettin
     >
       <div className="flex flex-col gap-5">
         <p className="text-muted">
-          Долги в разных валютах зачитываются по курсу: меньшая сторона гасится целиком, большая уменьшается на эквивалент. Деньги в кошельке не
-          изменятся: один платёж придёт, а другой уйдёт на ту же сумму. В доходы и расходы месяца они не попадут.
-        </p>
+          Зачёт по курсу. Деньги в кошельках не двигаются.</p>
         {candidates.length === 0 ? (
           <p className="rounded-xl bg-surface-2 px-3 py-2 text-sm font-medium text-warning" role="alert">
             Нужен кошелёк в {lentCur} или в {borrowedCur}: зачёт идёт через него. Создайте кошелёк на экране «Кошельки».

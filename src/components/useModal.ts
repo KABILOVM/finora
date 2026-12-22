@@ -82,7 +82,8 @@ export function useModal({ open, onClose, panelRef, initialFocusRoot, history = 
       const explicit = panel.querySelector<HTMLElement>('[data-autofocus]');
       const root = initialFocusRoot?.current ?? panel;
       // Нет полей ввода — фокус на саму панель (скринридер прочтёт название окна), а не на «×».
-      let target = explicit ?? focusables(root)[0] ?? panel;
+      // Значок «i» у подписи — не поле: начинать с него незачем.
+      let target = explicit ?? focusables(root).find((el) => !el.hasAttribute('data-info')) ?? panel;
       // На телефоне окно не должно открываться с готовой экранной клавиатурой (она закрывает половину окна): фокус на саму панель, поле — по нажатию.
       if (isCoarsePointer() && opensKeyboard(target)) target = panel;
       target.focus({ preventScroll: true });

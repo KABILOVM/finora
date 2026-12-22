@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { InfoTip } from '@/components/InfoTip';
 import { Button, buttonClasses } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { EmptyState } from '@/components/EmptyState';
@@ -24,10 +25,12 @@ import { useDataCheck } from './useDataCheck';
 function Block({ id, title, hint, children }: { id: string; title: string; hint?: string; children: ReactNode }) {
   return (
     <Card aria-labelledby={id} className="!py-4 md:!p-5" data-testid={id}>
-      <h2 id={id} className="text-base font-semibold">
-        {title}
-      </h2>
-      {hint && <p className="mb-1 mt-0.5 text-sm text-muted">{hint}</p>}
+      <div className="flex items-center gap-1">
+        <h2 id={id} className="text-base font-semibold">
+          {title}
+        </h2>
+        {hint && <InfoTip>{hint}</InfoTip>}
+      </div>
       <ul className="flex flex-col divide-y divide-border">{children}</ul>
     </Card>
   );
@@ -148,10 +151,12 @@ export default function DataCheckPage() {
       ) : (
         <div className="stagger flex flex-col gap-4">
           <Card data-testid="datacheck-summary" className="!py-4 md:!p-5">
-            <p className="text-base font-semibold">
-              Найдено: {total} {pluralRu(total, 'пункт', 'пункта', 'пунктов')}
-            </p>
-            <p className="mt-0.5 text-sm text-muted">Это только кандидаты: решаете вы. Что в порядке, отметьте «Это нормально» — больше не покажем.</p>
+            <div className="flex items-center gap-1">
+              <p className="text-base font-semibold">
+                Найдено: {total} {pluralRu(total, 'пункт', 'пункта', 'пунктов')}
+              </p>
+              <InfoTip>Это только кандидаты: решаете вы. Что в порядке, отметьте «Это нормально» — больше не покажем.</InfoTip>
+            </div>
           </Card>
 
           {dupes.length > 0 && (

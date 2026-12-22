@@ -57,7 +57,7 @@ export default function RatesCurrencySheet({ open, base, value, onChange, onClos
       }
     >
       <p className="mb-2 text-sm text-muted">
-        От одной до трёх валют. Курс показывается к основной валюте ({currencyInfo(base).name}).
+        От одной до трёх валют, курс к {base}.
       </p>
       <ul className="-mx-1 divide-y divide-border/60" aria-label="Валюты">
         {codes.map((code) => {

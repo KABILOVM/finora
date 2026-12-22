@@ -17,7 +17,7 @@ import {
   type SkinId,
   type SkinTraits,
 } from './skinCore';
-import { DEFAULT_SEASON_PREF, DEFAULT_SNOW_QUALITY, isSeasonPref, isSnowQuality, type SeasonPref, type SnowQuality } from './season/season';
+import { DEFAULT_SEASON_PREF, isNewYearTime, isSeasonPref, newYearOf, type SeasonPref } from './season/season';
 
 /**
  * Тема оформления: «светлая» (по умолчанию), «тёмная» или «как в системе». Хранится на самом устройстве (localStorage),
@@ -100,9 +100,9 @@ const CUSTOM_PALETTE_KEY = 'finora-accent-custom-palette';
 const FX_KEY = 'finora-fx';
 /** «Сезонные эффекты»: сезон или 'off'; ключа нет — «Авто» (по дате). Хранится на устройстве, как тема. */
 const SEASON_KEY = 'finora-season';
-/** Режим снега: 'lite' | 'live' | 'cinema'; ключа нет — «Авто» (по мощности устройства). Хранится на устройстве: мощность — свойство устройства. */
-const SNOW_KEY = 'finora-snow';
-const EVENT = 'finora-theme-change';
+/** Новый год, в праздники которого сделан выбор выше (newYearOf). */
+const SEASON_NY_KEY = 'finora-season-ny';
+export const THEME_EVENT = 'finora-theme-change';
 
 const accentById = (id: string | null): AccentOption | undefined => ACCENTS.find((a) => a.id === id);
 
@@ -246,7 +246,7 @@ export function saveThemePref(pref: ThemePref): void {
     /* не сохранилось — тема всё равно применится до перезагрузки */
   }
   applyTheme(pref);
-  window.dispatchEvent(new Event(EVENT));
+  window.dispatchEvent(new Event(THEME_EVENT));
 }
 
 export function saveAccentPref(id: AccentId): void {
@@ -256,7 +256,7 @@ export function saveAccentPref(id: AccentId): void {
     /* не сохранилось — акцент всё равно применится до перезагрузки */
   }
   applyAccent(id);
-  window.dispatchEvent(new Event(EVENT));
+  window.dispatchEvent(new Event(THEME_EVENT));
 }
 
 /** Выбранный образ; «Классика», если ничего не выбрано или значение испорчено. */
@@ -311,7 +311,7 @@ const TRAIT_KEYS = ['shape', 'material', 'nav', 'hero', 'motion', 'scene'] as co
 export function applyTraits(traits: SkinTraits): void {
   const root = document.documentElement;
   for (const key of TRAIT_KEYS) root.setAttribute(`data-${key}`, traits[key]);
-  window.dispatchEvent(new Event(EVENT));
+  window.dispatchEvent(new Event(THEME_EVENT));
 }
 
 /** Какой живой фон сейчас стоит на странице (читает src/scene). */
@@ -341,14 +341,18 @@ export function saveFxPref(on: boolean): void {
     /* не сохранилось — выбор всё равно применится до перезагрузки */
   }
   applyFx(on);
-  window.dispatchEvent(new Event(EVENT));
+  window.dispatchEvent(new Event(THEME_EVENT));
 }
 
-/** Выбор сезонных эффектов (src/season): «Авто», если ничего не выбрано или значение испорчено. */
+/**
+ * Выбор сезонных эффектов (src/season): «Авто», если ничего не выбрано или значение испорчено. С 15 декабря по 10 января выбор,
+ * сделанный до праздников, тоже читается как «Авто»: Новый год включается у всех. После праздников он возвращается.
+ */
 export function readSeasonPref(): SeasonPref {
   try {
     const stored = localStorage.getItem(SEASON_KEY);
-    if (isSeasonPref(stored)) return stored;
+    const now = new Date();
+    if (isSeasonPref(stored) && (!isNewYearTime(now) || localStorage.getItem(SEASON_NY_KEY) === newYearOf(now))) return stored;
   } catch {
     /* хранилище недоступно — «Авто» */
   }
@@ -359,10 +363,11 @@ export function saveSeasonPref(pref: SeasonPref): void {
   try {
     if (pref === DEFAULT_SEASON_PREF) localStorage.removeItem(SEASON_KEY);
     else localStorage.setItem(SEASON_KEY, pref);
+    if (isNewYearTime(new Date())) localStorage.setItem(SEASON_NY_KEY, newYearOf(new Date()));
   } catch {
     /* не сохранилось — выбор всё равно применится до перезагрузки */
   }
-  window.dispatchEvent(new Event(EVENT));
+  window.dispatchEvent(new Event(THEME_EVENT));
 }
 
 /** Свой набор значков образа: грузится лениво и ставится, если образ за это время не сменили; у образов без набора — прежние значки. */
@@ -390,7 +395,7 @@ export function saveSkinPref(id: SkinId): void {
     /* не сохранилось — образ всё равно применится до перезагрузки */
   }
   applySkin(id);
-  window.dispatchEvent(new Event(EVENT));
+  window.dispatchEvent(new Event(THEME_EVENT));
 }
 
 /**
@@ -408,82 +413,55 @@ export function saveCustomAccent(hex: string, palette: Palette): boolean {
     /* не сохранилось — цвет всё равно применится до перезагрузки */
   }
   applyAccent(CUSTOM_ACCENT, { hex: clean, palette });
-  window.dispatchEvent(new Event(EVENT));
+  window.dispatchEvent(new Event(THEME_EVENT));
   return true;
 }
 
-/** Режим снега, выбранный человеком: «Авто», если ничего не выбрано или значение испорчено. */
-export function readSnowQuality(): SnowQuality {
-  try {
-    const stored = localStorage.getItem(SNOW_KEY);
-    if (isSnowQuality(stored)) return stored;
-  } catch {
-    /* хранилище недоступно — «Авто» */
-  }
-  return DEFAULT_SNOW_QUALITY;
-}
-
-export function saveSnowQuality(q: SnowQuality): void {
-  try {
-    if (q === DEFAULT_SNOW_QUALITY) localStorage.removeItem(SNOW_KEY);
-    else localStorage.setItem(SNOW_KEY, q);
-  } catch {
-    /* не сохранилось — выбор всё равно применится до перезагрузки */
-  }
-  window.dispatchEvent(new Event(EVENT));
-}
-
-const subscribe = (cb: () => void): (() => void) => {
-  window.addEventListener(EVENT, cb);
+export const subscribeTheme = (cb: () => void): (() => void) => {
+  window.addEventListener(THEME_EVENT, cb);
   window.addEventListener('storage', cb);
   return () => {
-    window.removeEventListener(EVENT, cb);
+    window.removeEventListener(THEME_EVENT, cb);
     window.removeEventListener('storage', cb);
   };
 };
 
 /** Текущий выбор темы и функция для его смены; компоненты обновляются сами. */
 export function useThemePref(): [ThemePref, (pref: ThemePref) => void] {
-  const pref = useSyncExternalStore(subscribe, readThemePref, () => 'light' as ThemePref);
+  const pref = useSyncExternalStore(subscribeTheme, readThemePref, () => 'light' as ThemePref);
   return [pref, saveThemePref];
 }
 
 /** Текущий цвет акцента и функция для его смены; компоненты обновляются сами. */
 export function useAccentPref(): [AccentId, (id: AccentId) => void] {
-  const id = useSyncExternalStore(subscribe, readAccentPref, () => DEFAULT_ACCENT);
+  const id = useSyncExternalStore(subscribeTheme, readAccentPref, () => DEFAULT_ACCENT);
   return [id, saveAccentPref];
 }
 
 /** Текущий образ и функция для его смены; компоненты обновляются сами. */
 export function useSkinPref(): [SkinId, (id: SkinId) => void] {
-  const id = useSyncExternalStore(subscribe, readSkinPref, () => DEFAULT_SKIN);
+  const id = useSyncExternalStore(subscribeTheme, readSkinPref, () => DEFAULT_SKIN);
   return [id, saveSkinPref];
 }
 
 /** Включены ли живой фон и эффекты, и функция для их переключения; компоненты обновляются сами. */
 export function useFxPref(): [boolean, (on: boolean) => void] {
-  const on = useSyncExternalStore(subscribe, readFxPref, () => true);
+  const on = useSyncExternalStore(subscribeTheme, readFxPref, () => true);
   return [on, saveFxPref];
 }
 
 /** Выбор сезонных эффектов и функция для его смены; компоненты обновляются сами. */
 export function useSeasonPref(): [SeasonPref, (pref: SeasonPref) => void] {
-  const pref = useSyncExternalStore(subscribe, readSeasonPref, () => DEFAULT_SEASON_PREF);
+  const pref = useSyncExternalStore(subscribeTheme, readSeasonPref, () => DEFAULT_SEASON_PREF);
   return [pref, saveSeasonPref];
-}
-
-/** Режим снега и функция для его смены; компоненты обновляются сами. */
-export function useSnowQuality(): [SnowQuality, (q: SnowQuality) => void] {
-  const q = useSyncExternalStore(subscribe, readSnowQuality, () => DEFAULT_SNOW_QUALITY);
-  return [q, saveSnowQuality];
 }
 
 /** Живой фон образа на странице; компонент обновляется сам при смене образа. */
 export function useScene(): string {
-  return useSyncExternalStore(subscribe, readScene, () => 'none');
+  return useSyncExternalStore(subscribeTheme, readScene, () => 'none');
 }
 
 /** «Свой цвет» (#rrggbb, null — не выбирали); компонент обновляется сам. Запоминает цвет saveCustomAccent. */
 export function useCustomAccent(): string | null {
-  return useSyncExternalStore(subscribe, readCustomAccent, () => null);
+  return useSyncExternalStore(subscribeTheme, readCustomAccent, () => null);
 }

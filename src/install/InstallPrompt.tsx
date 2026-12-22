@@ -52,7 +52,7 @@ function Why() {
  * Окно «Установить Sumoima на экран телефона». Рисуется внутри уже вошедшего приложения (не поверх входа и не поверх
  * заслонки замка: её z-index 1000, а у окна 50, и пока заслонка есть, окно ждёт).
  */
-export function InstallPrompt({ delayMs = SHOW_DELAY_MS }: { delayMs?: number }) {
+export default function InstallPrompt({ delayMs = SHOW_DELAY_MS }: { delayMs?: number }) {
   const [mode, setMode] = useState<InstallMode | null>(null);
   // событие beforeinstallprompt может прийти позже таймера — слушаем
   const nativeReady = useSyncExternalStore(subscribeInstall, () => getDeferredPrompt() !== null, () => false);

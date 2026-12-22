@@ -1,5 +1,6 @@
 import { useId, useRef, useEffect, useState } from 'react';
 import { useAuth } from '@/auth/AuthProvider';
+import { InfoTip } from '@/components/InfoTip';
 import { Button } from '@/components/Button';
 import { Segmented, type SegmentOption } from '@/components/Segmented';
 import { Switch } from '@/components/Switch';
@@ -114,7 +115,21 @@ function AppLockBody({ userId, cloud }: { userId: string; cloud: boolean }) {
   else status = on ? 'Включён.' : 'Выключен. При включении телефон попросит Face ID или отпечаток.';
 
   return (
-    <SettingsSection title="Блокировка приложения">
+    <SettingsSection
+      title="Блокировка приложения"
+      info={
+        <>
+          <span className="block">
+            Это «замок на экран»: он защищает, если кто-то взял ваш уже разблокированный телефон. Данные на устройстве он не шифрует и вход по почте не заменяет.
+          </span>
+          <span className="mt-2 block">
+            {cloud
+              ? 'Если Face ID не сработает, на закрытом экране есть «Не получается? Выйти и войти заново»: записи на устройстве сохранятся.'
+              : 'Без входа в облако проверить личность иначе нечем, поэтому на закрытом экране есть «Не получается? Снять замок». Он защищает от случайного взгляда, а не от того, кто решил взломать.'}
+          </span>
+        </>
+      }
+    >
       <div className="flex items-center justify-between gap-3">
         <span id={labelId} className="min-w-0 text-base font-semibold">
           Открывать по Face ID / отпечатку
@@ -148,31 +163,22 @@ function AppLockBody({ userId, cloud }: { userId: string; cloud: boolean }) {
 
       {on && (
         <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-semibold">Закрывать</span>
+          <div className="flex items-center gap-1">
+            <span className="text-sm font-semibold">Закрывать</span>
+            <InfoTip>Столько приложение можно не открывать, прежде чем оно снова попросит подтверждение.</InfoTip>
+          </div>
           <Segmented
             options={GRACE_OPTIONS}
             value={`${state.setting.graceSeconds}`}
             onChange={changeGrace}
             ariaLabel="Когда закрывать приложение"
           />
-          <p className="text-sm text-muted">Столько приложение можно не открывать, прежде чем оно снова попросит подтверждение.</p>
         </div>
       )}
 
-      <div className="flex flex-col gap-2 border-t border-border pt-3 text-sm text-muted">
-        <p>
-          Это «замок на экран»: он защищает, если кто-то взял ваш уже разблокированный телефон. Данные на устройстве он не шифрует и
-          вход по почте не заменяет.
-        </p>
-        <p>
-          {cloud
-            ? 'Если Face ID не сработает, на закрытом экране есть «Не получается? Выйти и войти заново»: записи на устройстве сохранятся.'
-            : 'Без входа в облако проверить личность иначе нечем, поэтому на закрытом экране есть «Не получается? Снять замок». Он защищает от случайного взгляда, а не от того, кто решил взломать.'}
-        </p>
-        {supported && onIosBrowserTab() && (
-          <p>Замок хранится отдельно в браузере и в приложении с экрана «Домой»: включайте его там, где пользуетесь Sumoima.</p>
-        )}
-      </div>
+      {supported && onIosBrowserTab() && (
+        <p className="border-t border-border pt-3 text-sm text-muted">Замок хранится отдельно в браузере и в приложении с экрана «Домой»: включайте его там, где пользуетесь Sumoima.</p>
+      )}
     </SettingsSection>
   );
 }

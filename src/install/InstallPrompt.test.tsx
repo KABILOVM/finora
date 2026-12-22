@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InstallHint } from '@/components/InstallHint';
 import { act, render, screen } from '@/components/testUtils';
 import { INSTALL_PROMPT_KEY } from './frequency';
-import { InstallPrompt, __resetShownThisSession } from './InstallPrompt';
+import InstallPrompt, { __resetShownThisSession } from './InstallPrompt';
 import { __resetInstallCapture, startInstallCapture } from './installEvent';
 
 const IPHONE_SAFARI =

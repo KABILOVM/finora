@@ -295,12 +295,9 @@ export default function HomeEditor({ home: text, base }: { home: string | null; 
       </section>
 
       <section aria-labelledby="home-edit-shown" className="mb-5">
-        <SectionHeader id="home-edit-shown" action={<span className="text-sm text-muted">{shown.length}</span>}>
+        <SectionHeader id="home-edit-shown" action={<span className="text-sm text-muted">{shown.length}</span>} infoId="home-edit-help" info="Перетащите блок за ручку слева, чтобы поменять порядок. Выключатель убирает блок с главной.">
           На главной
         </SectionHeader>
-        <p id="home-edit-help" className="mb-2 px-1 text-sm text-muted">
-          Перетащите блок за ручку слева, чтобы поменять порядок. Выключатель убирает блок с главной.
-        </p>
         {shown.length === 0 ? (
           <Card>
             <p className="text-muted">Все блоки скрыты. Включите нужные ниже или выберите готовый набор.</p>

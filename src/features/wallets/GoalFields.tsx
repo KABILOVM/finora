@@ -1,3 +1,4 @@
+import { InfoTip } from '@/components/InfoTip';
 import { AmountInput } from '@/components/AmountInput';
 import { ChipPicker } from '@/components/ChipPicker';
 import { inputClasses } from '@/components/Field';
@@ -24,9 +25,9 @@ export function GoalFields({ currency, goal, onGoal, hasDue, dueOn, onDue, goalE
         <div className="flex items-baseline gap-2">
           <span className="text-sm font-semibold">Цель накопления</span>
           <span className="text-sm text-muted">можно не указывать</span>
+          <InfoTip className="self-center">Сколько хотите накопить. Накоплено — это остаток кошелька, пополняйте его переводом или доходом.</InfoTip>
         </div>
         <AmountInput label="Цель накопления" currency={currency} value={goal} showKeypad={false} error={goalError} onChange={onGoal} />
-        <p className="text-center text-sm text-muted">Сколько хотите накопить. Накоплено — это остаток кошелька, пополняйте его переводом или доходом.</p>
       </div>
 
       {goal !== null && (

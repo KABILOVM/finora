@@ -53,6 +53,7 @@ export function ManualRateSheet({ from, to, current, onClose }: ManualRateSheetP
       open
       onClose={onClose}
       title={`Курс ${from} → ${to}`}
+      info={`Свой курс заменяет курс из сети и используется при пересчёте в ${to}. Старые операции не пересчитываются: у каждой остаётся курс на момент внесения.`}
       footer={
         <div className="flex flex-col gap-2">
           <Button size="lg" fullWidth onClick={save}>
@@ -80,10 +81,6 @@ export function ManualRateSheet({ from, to, current, onClose }: ManualRateSheetP
           error={error}
           data-autofocus
         />
-        <p className="text-sm text-muted">
-          Свой курс заменяет курс из сети и используется при пересчёте в {to}. Старые операции не пересчитываются: у каждой остаётся
-          курс на момент внесения.
-        </p>
       </div>
     </Sheet>
   );

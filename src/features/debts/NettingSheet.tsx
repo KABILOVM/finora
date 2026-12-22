@@ -125,6 +125,7 @@ export function NettingSheet({ items, currency, base, onClose }: NettingSheetPro
       onClose={onClose}
       dismissible={!saving}
       title="Взаимозачёт"
+      info={plan === null ? undefined : 'Деньги в кошельке не изменятся: один платёж придёт, а другой уйдёт на ту же сумму. В доходы и расходы месяца они не попадут.'}
       footer={
         <div className="flex flex-col gap-2">
           {errors.form && (
@@ -143,8 +144,7 @@ export function NettingSheet({ items, currency, base, onClose }: NettingSheetPro
       ) : (
         <div className="flex flex-col gap-5">
           <p className="text-muted">
-            Вычтем <span className="money font-semibold text-text">{formatMinor(plan.totalMinor, currency)}</span> из обоих долгов. Деньги в кошельке не
-            изменятся: один платёж придёт, а другой уйдёт на ту же сумму. В доходы и расходы месяца они не попадут.
+            Вычтем <span className="money font-semibold text-text">{formatMinor(plan.totalMinor, currency)}</span> из обоих долгов. Деньги в кошельках не двигаются.
           </p>
           <div data-testid="netting-preview" className="flex flex-col gap-3">
             {side(DIRECTION_LABEL.lent, lent)}
