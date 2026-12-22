@@ -66,9 +66,12 @@ export function InfoTip({ children, id, className }: InfoTipProps) {
         aria-expanded={open}
         aria-describedby={textId}
         onClick={() => setOpen((v) => !v)}
-        className={cn('press tap-44 -my-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors', open ? 'bg-brand/10 text-brand' : 'text-muted hover:text-text', className)}
+        // Сама кнопка 44×44, но места в строке занимает 28×20: отрицательные отступы не дают ей раздвинуть подпись
+        className={cn('press -mx-2 -my-3 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full', className)}
       >
-        <Icon name="info" size={18} />
+        <span className={cn('flex h-7 w-7 items-center justify-center rounded-full transition-colors', open ? 'bg-brand/10 text-brand' : 'text-muted')}>
+          <Icon name="info" size={18} />
+        </span>
       </button>
       <span id={textId} className="sr-only">
         {children}

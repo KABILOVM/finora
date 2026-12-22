@@ -50,10 +50,8 @@ export function ToggleRow({ label, hint, info, checked, onChange, disabled = fal
   return (
     <div className="relative">
       {row}
-      <span className={cn('absolute top-1/2 -translate-y-1/2', compact ? 'right-[4.25rem]' : 'right-[4.5rem]')}>
-        <InfoTip id={`${id}-i`} className="my-0">
-          {info}
-        </InfoTip>
+      <span className={cn('absolute top-1/2 flex -translate-y-1/2', compact ? 'right-[4.25rem]' : 'right-[4.5rem]')}>
+        <InfoTip id={`${id}-i`}>{info}</InfoTip>
       </span>
     </div>
   );
