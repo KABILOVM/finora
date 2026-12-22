@@ -10,12 +10,13 @@ import { paletteFromHex } from '@/lib/palette';
 import { CUSTOM_SKIN, isBaseSkin } from '@/skinCore';
 import { skinById } from '@/skins';
 import { ChipPicker } from '@/components/ChipPicker';
-import { autoSeason, isSeasonPref, isSnowQuality, weatherEffect, type SeasonKind, type SeasonPref, type SnowQuality, type SnowTier } from '@/season/season';
+import { autoSeason, isSeasonPref, weatherEffect, type SeasonKind, type SeasonPref, type SnowQuality, type SnowTier } from '@/season/season';
+import { isSnowQuality, useSnowQuality } from '@/season/snowQuality';
 import { useSnowTierNow } from '@/season/snowTierNow';
 import { launchSalute } from '@/season/salute';
 import { useFestive } from '@/season/useActiveSeason';
 import { useWeatherCode } from '@/season/useWeatherCode';
-import { readCustomPalette, saveCustomAccent, useAccentPref, useCustomAccent, useFxPref, useSeasonPref, useSkinPref, useSnowQuality, useThemePref, type ThemePref } from '@/theme';
+import { readCustomPalette, saveCustomAccent, useAccentPref, useCustomAccent, useFxPref, useSeasonPref, useSkinPref, useThemePref, type ThemePref } from '@/theme';
 import { AccentPicker } from './AccentPicker';
 import { SettingsSection } from './SettingsSection';
 
@@ -128,7 +129,7 @@ export function AppearanceSection() {
             <p className="font-medium">Сезонные эффекты</p>
             <p className="text-sm text-muted">
               Зимой идёт снег, весной летят лепестки, летом светит солнце и летит пух, осенью — листья. С 15 декабря по 10 января
-              — гирлянда, еловые ветки и салют в полночь. Снег, лепестки и листья ложатся на блоки;
+              у всех включается Новый год: гирлянда, еловые ветки и салют в полночь; здесь его можно сменить или выключить. Снег, лепестки и листья ложатся на блоки;
               нажмите на блок, чтобы стряхнуть.
               {season === 'auto' && ` «Авто» выбирает по дате и по погоде (если в «Погоде» выбран город): дождь — дождь, снегопад — метель. Сейчас ${SEASON_TEXT[autoSeason(new Date(), weather)]}.`}
             </p>

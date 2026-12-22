@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { useSnowQuality } from '@/theme';
 import { isDark, startSeason } from './engine';
 import { paintSquall, startGlass, startStorm } from './moods';
+import { useSnowQuality } from './snowQuality';
 import { SEASON_PRESETS } from './presets';
 import type { SeasonKind } from './season';
 

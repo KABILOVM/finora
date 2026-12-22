@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { activeSeason, isSeasonPref, isSnowQuality, isFestive, isNewYearTime, SEASON_PREFS, seasonOf, SNOW_QUALITIES, weatherEffect, type SeasonKind, type SeasonPref } from './season';
+import { SNOW_QUALITIES, isSnowQuality } from './snowQuality';
+import { activeSeason, isSeasonPref, isFestive, isNewYearTime, newYearOf, SEASON_PREFS, seasonOf, weatherEffect, type SeasonKind, type SeasonPref } from './season';
 import { isSnowSeason } from './presets';
 
 const d = (iso: string) => new Date(`${iso}T12:00:00`);
@@ -134,6 +135,11 @@ describe('режим снега', () => {
 });
 
 describe('Новый год', () => {
+  it('newYearOf: в декабре — следующий год, в январе — текущий', () => {
+    expect(newYearOf(d('2026-12-15'))).toBe('2027');
+    expect(newYearOf(d('2027-01-10'))).toBe('2027');
+  });
+
   it('новогоднее время — с 15 декабря по 10 января включительно', () => {
     for (const day of ['2026-12-15', '2026-12-31', '2027-01-01', '2027-01-10']) expect(isNewYearTime(d(day)), day).toBe(true);
     for (const day of ['2026-12-14', '2027-01-11', '2026-11-20', '2026-07-01']) expect(isNewYearTime(d(day)), day).toBe(false);
@@ -145,7 +151,7 @@ describe('Новый год', () => {
     expect(activeSeason({ ...at, weather: 'winter' })).toBe('newyear');
     expect(activeSeason({ ...at, weather: 'rain' })).toBe('rain');
     expect(activeSeason({ ...at, weather: 'blizzard' })).toBe('blizzard');
-    expect(activeSeason({ ...at, scene: 'snow', weather: null })).toBe('newyear');
+    for (const scene of ['snow', 'stars', 'hearts']) expect(activeSeason({ ...at, scene, weather: null }), scene).toBe('newyear');
     expect(activeSeason({ ...at, pref: 'newyear', now: d('2026-07-01'), weather: null })).toBe('newyear');
   });
 
