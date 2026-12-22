@@ -112,6 +112,7 @@ export const SKINS: readonly SkinOption[] = [
   { id: 'trading', label: 'Биржа', hint: 'Свечи, зелёный и красный', group: 'luxe', bar: SKIN_BARS.trading },
   { id: 'seasonal', label: 'Сезонные', hint: 'Сам выбирает ближайший праздник по дате', group: 'holiday', bar: null, resolves: true },
   { id: 'christmas', label: 'Новый год', hint: 'Ёлка, снежинки и подарки', group: 'holiday', bar: SKIN_BARS.christmas },
+  { id: 'newyear', label: 'Новогодняя ночь', hint: 'Куранты, салют и город в снегу', group: 'holiday', bar: SKIN_BARS.newyear },
   { id: 'halloween', label: 'Хэллоуин', hint: 'Тыква, луна и летучие мыши', group: 'holiday', bar: SKIN_BARS.halloween },
   { id: 'valentine', label: '14 февраля', hint: 'Сердце со стрелой и письмо', group: 'holiday', bar: SKIN_BARS.valentine },
   { id: 'ramadan', label: 'Рамазан', hint: 'Полумесяц, фонари и ночь', group: 'holiday', bar: SKIN_BARS.ramadan },

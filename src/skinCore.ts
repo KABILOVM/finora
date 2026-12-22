@@ -37,6 +37,7 @@ export type SkinId =
   | 'cafe'
   | 'nowruz'
   | 'christmas'
+  | 'newyear'
   | 'halloween'
   | 'valentine'
   | 'bento'
@@ -115,6 +116,7 @@ export const SKIN_BARS: Readonly<Record<Exclude<SkinId, 'classic' | 'legacy' | '
   cafe: { light: '#eff1f5', dark: '#1e1e2e' },
   nowruz: { light: '#f3faee', dark: '#0f1f16' },
   christmas: { light: '#f4f8fb', dark: '#0b1d33' },
+  newyear: { light: '#f8f1f3', dark: '#0f0816' },
   halloween: { light: '#f6efe6', dark: '#140a1f' },
   valentine: { light: '#fff1f4', dark: '#1f0d14' },
   bento: { light: '#eef1f6', dark: '#0f1520' },
@@ -350,6 +352,7 @@ const TRAITS: Readonly<Record<Exclude<SkinId, 'seasonal' | 'custom'>, string>> =
   cafe: 'soft paper dock card calm fireflies',
   nowruz: 'round solid dock banner smooth petals',
   christmas: 'soft glass dock banner smooth snow',
+  newyear: 'soft lux island banner calm snow',
   halloween: 'sharp neon tabs banner calm embers',
   valentine: 'round glass island card bouncy hearts',
   bento: 'round solid island card smooth aurora',

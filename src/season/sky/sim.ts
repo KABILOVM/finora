@@ -1,6 +1,8 @@
 import { particleCount } from '../pile';
 import { envFor, step, terminalVelocity, type Body, type SnowEnv } from '../snow/physics';
 import { FrameGuard } from '../snow/tier';
+import { isSnowSeason } from '../presets';
+import type { SnowSeason } from '../season';
 import type { Lander, Sky, SkyCtx } from './types';
 
 /**
@@ -75,7 +77,7 @@ function alloc(n: number): Particles {
 export function createSimSky(ctx: SkyCtx, make: MakeRenderer, mult: number): Sky {
   const { host, preset } = ctx;
   let { w, h, dpr } = ctx;
-  const season = ctx.season === 'blizzard' ? 'blizzard' : 'winter';
+  const season: SnowSeason = isSnowSeason(ctx.season) ? ctx.season : 'winter';
   const seed = Math.random() * 1000;
   let env: SnowEnv = envFor(season, h, seed);
   const canvas = document.createElement('canvas');

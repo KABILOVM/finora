@@ -229,6 +229,43 @@ const MOTIFS = {
       .map(([x, y, f, a]) => `<rect x="${x - 5}" y="${y - 2.5}" width="10" height="5" rx="1.5" fill="${f}" transform="rotate(${a} ${x} ${y})"/>`)
       .join('')}`,
 
+  // Новогодняя ночь: салют, башня с курантами без пяти двенадцать, крыши и ели в снегу
+  midnight: (c) => {
+    const fire = (x, y, r, a, b, n = 22) =>
+      range(n)
+        .map((i) => {
+          const t = (i / n) * Math.PI * 2;
+          const k = i % 2 ? 0.7 : 1;
+          const p = (d, drop) => [(x + Math.cos(t) * r * d * k).toFixed(1), (y + Math.sin(t) * r * d * k + drop).toFixed(1)];
+          const [x1, y1] = p(0.28, 0);
+          const [qx, qy] = p(0.7, 0);
+          const [x2, y2] = p(1, r * 0.12);
+          return `<path d="M${x1} ${y1}Q${qx} ${qy} ${x2} ${y2}" stroke="${i % 3 ? a : b}" stroke-width="1.8" fill="none" stroke-linecap="round" opacity=".85"/><circle cx="${x2}" cy="${y2}" r="2.1" fill="#fff"/>`;
+        })
+        .join('');
+    const house = (x, y, w, roof, body) =>
+      `<path d="M${x} 320V${y}L${x + w / 2} ${y - roof}L${x + w} ${y}V320Z" fill="${body}"/><path d="M${x - 5} ${y + 5}L${x + w / 2} ${y - roof - 3}L${x + w + 5} ${y + 5}Q${x + w * 0.82} ${y + 3} ${x + w * 0.72} ${y - roof * 0.36}L${x + w / 2} ${y - roof + 9}L${x + w * 0.28} ${y - roof * 0.36}Q${x + w * 0.18} ${y + 3} ${x - 5} ${y + 5}Z" fill="#eef3ff"/>` +
+      [0.24, 0.6].map((k) => [18, 44].map((d) => `<rect x="${x + w * k}" y="${y + d}" width="${w * 0.17}" height="15" rx="2" fill="#ffd27a"/>`).join('')).join('');
+    const fir = (x, y, h) =>
+      [0, 1, 2].map((i) => `<path d="M${x} ${y - h + i * h * 0.24}L${x + h * (0.17 + i * 0.07)} ${y - h * 0.56 + i * h * 0.26}Q${x} ${y - h * 0.64 + i * h * 0.26} ${x - h * (0.17 + i * 0.07)} ${y - h * 0.56 + i * h * 0.26}Z" fill="#1d5a46"/><path d="M${x} ${y - h + i * h * 0.24}L${x + h * 0.09} ${y - h * 0.79 + i * h * 0.24}Q${x} ${y - h * 0.84 + i * h * 0.24} ${x - h * 0.09} ${y - h * 0.79 + i * h * 0.24}Z" fill="#f4f8ff"/>`).join('');
+    return `
+    <defs><radialGradient id="dial" cx=".4" cy=".35"><stop offset="0" stop-color="#fffbe9"/><stop offset="1" stop-color="#ffd98a"/></radialGradient>
+    <linearGradient id="wall" x1="0" x2="1"><stop offset="0" stop-color="#8c3350"/><stop offset="1" stop-color="#511b3e"/></linearGradient></defs>
+    ${fire(420, 108, 62, '#ff7fa0', '#ffd27a')}${fire(596, 82, 56, '#8fb8ff', '#d8b4ff')}${fire(364, 196, 34, '#7fe6b4', '#fff', 16)}
+    <circle cx="508" cy="168" r="66" fill="#ffd98a" opacity=".16"/>
+    <path d="M472 320V126H544V320Z" fill="url(#wall)"/>
+    <path d="M464 128H552V116H464Z" fill="${c.l}"/><path d="M474 116L508 44L542 116Z" fill="#2f6b57"/><path d="M508 44L526 82Q508 74 490 82Z" fill="#f4f8ff"/>
+    <path d="M462 118Q480 106 508 112Q536 106 554 118V122H462Z" fill="#f4f8ff"/>${star(508, 36, 13, '#ffd34d')}
+    <circle cx="508" cy="168" r="31" fill="${c.l}"/><circle cx="508" cy="168" r="26" fill="url(#dial)"/>
+    ${range(12).map((i) => `<path d="M508 146V${i % 3 ? 149 : 151}" stroke="#4a1a35" stroke-width="${i % 3 ? 1.6 : 2.8}" transform="rotate(${i * 30} 508 168)"/>`).join('')}
+    <path d="M508 168V153" stroke="#4a1a35" stroke-width="4" stroke-linecap="round" transform="rotate(-3 508 168)"/><path d="M508 168V147" stroke="#4a1a35" stroke-width="2.4" stroke-linecap="round" transform="rotate(-30 508 168)"/><circle cx="508" cy="168" r="3" fill="#4a1a35"/>
+    <rect x="486" y="214" width="13" height="26" rx="6.5" fill="#ffd27a"/><rect x="517" y="214" width="13" height="26" rx="6.5" fill="#ffd27a"/>
+    ${house(400, 252, 66, 34, '#3a2660')}${house(552, 242, 74, 38, '#33225a')}
+    ${fir(388, 312, 72)}${fir(636, 314, 84)}${fir(536, 316, 52)}
+    <path d="M340 320C366 296 404 292 440 300C488 311 520 290 566 297C604 303 624 296 640 292V320Z" fill="#f4f8ff"/>
+    ${dots([[450, 60, 2.2], [548, 34, 1.8], [350, 120, 1.8], [470, 206, 2], [560, 150, 2.4], [430, 224, 2], [626, 170, 2], [386, 150, 1.6]], '#fff', 0.9)}`;
+  },
+
   // Футбольная форма цветов клуба и мяч (без герба: только цвета и рисунок полос)
   kit: (c, s) => {
     const k = s.kit;
@@ -403,7 +440,7 @@ const CHROMIUM = process.env.PW_CHROMIUM_PATH ?? ['/opt/pw-browsers/chromium'].f
 const args = process.argv.slice(2);
 const sheetAt = args.indexOf('--sheet');
 const sheetFile = sheetAt >= 0 ? args[sheetAt + 1] : null;
-const only = args.filter((a, i) => !a.startsWith('--') && i !== sheetAt + 1);
+const only = args.filter((a, i) => !a.startsWith('--') && (sheetAt < 0 || i !== sheetAt + 1));
 const list = SPEC.filter((s) => only.length === 0 || only.includes(s.id));
 
 const browser = await chromium.launch(CHROMIUM ? { executablePath: CHROMIUM } : {});

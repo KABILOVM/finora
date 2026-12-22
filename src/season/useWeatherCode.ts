@@ -2,9 +2,6 @@ import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useOptionalStore } from '@/db';
 
-/** Как часто перечитывать сохранённый прогноз (его обновляет «Погода», когда её открывают). */
-const REREAD_MS = 60_000;
-
 // Чтение прогноза тянет за собой разбор городов и список городов по умолчанию: основному файлу это ни к чему, поэтому код грузится
 // отдельным файлом, когда он понадобился (есть хранилище и настройки прочитаны).
 let reader: Promise<typeof import('./weatherSky')> | null = null;
@@ -29,23 +26,8 @@ export function useWeatherCode(): number | null | undefined {
     let alive = true;
     let off: (() => void) | null = null;
     void loadReader().then(
-      ({ cachedWeatherCode, chosenCity }) => {
-        if (!alive) return;
-        const read = () => setCode(cachedWeatherCode(chosenCity(setting), Date.now()));
-        read();
-        const timer = window.setInterval(read, REREAD_MS);
-        const onShow = () => {
-          if (!document.hidden) read();
-        };
-        document.addEventListener('visibilitychange', onShow);
-        window.addEventListener('focus', read);
-        window.addEventListener('storage', read);
-        off = () => {
-          window.clearInterval(timer);
-          document.removeEventListener('visibilitychange', onShow);
-          window.removeEventListener('focus', read);
-          window.removeEventListener('storage', read);
-        };
+      ({ watchWeatherCode }) => {
+        if (alive) off = watchWeatherCode(setting, setCode);
       },
       () => alive && setCode(null), // файл не загрузился (нет сети и нет в кэше) — погоды нет
     );

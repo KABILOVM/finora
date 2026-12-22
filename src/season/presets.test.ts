@@ -27,6 +27,7 @@ describe('описания сезонов', () => {
   it('сугробом лежит только снег, остальное — россыпью, летом не лежит ничего, дождь только брызгает; у каждого сезона своё украшение', () => {
     expect(Object.entries(SEASON_PRESETS).map(([name, p]) => [name, p.pile, p.accent])).toEqual([
       ['winter', 'cap', 'frost'],
+      ['newyear', 'cap', 'fir'],
       ['spring', 'scatter', 'sprout'],
       ['summer', 'none', 'none'],
       ['autumn', 'scatter', 'leaves'],
@@ -37,14 +38,15 @@ describe('описания сезонов', () => {
     expect(SEASON_PRESETS.winter.grow).toBeGreaterThan(0);
   });
 
-  it('летом — жара, пуха мало и он только летает; в дождь — пелена, в метель — порывы', () => {
+  it('летом — жара, пуха мало и он только летает; в дождь — пелена, в ливень — гроза, в метель — порывы', () => {
     expect(Object.entries(SEASON_PRESETS).map(([name, p]) => [name, p.mood])).toEqual([
       ['winter', null],
+      ['newyear', null],
       ['spring', null],
       ['summer', 'heat'],
       ['autumn', null],
       ['rain', 'mist'],
-      ['downpour', 'mist'],
+      ['downpour', 'storm'],
       ['blizzard', 'blow'],
     ]);
     expect(SEASON_PRESETS.summer.count).toBeLessThanOrEqual(10);

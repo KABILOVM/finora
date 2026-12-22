@@ -1,7 +1,8 @@
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, render, screen, user } from '@/components/testUtils';
-import { readSnowQuality, saveSnowQuality, SNOW_TIER_EVENT } from '@/theme';
+import { SNOW_TIER_EVENT } from '@/season/snowTierNow';
+import { readSnowQuality, saveSnowQuality } from '@/theme';
 import { AppearanceSection } from './AppearanceSection';
 
 const reset = () => {
@@ -74,7 +75,8 @@ describe('«Оформление»: образ и цвет акцента', () =
     const group = screen.getByRole('group', { name: 'Сезонные эффекты' });
     const chips = Array.from(group.querySelectorAll('button'));
     const chip = (name: RegExp) => chips.find((b) => name.test(b.textContent ?? ''))!;
-    expect(chips).toHaveLength(6);
+    expect(chips).toHaveLength(7);
+    expect(chip(/Новый год/)).toBeDefined();
     expect(chip(/Авто/).getAttribute('aria-pressed')).toBe('true');
     await user.click(chip(/Зима/));
     expect(chip(/Зима/).getAttribute('aria-pressed')).toBe('true');

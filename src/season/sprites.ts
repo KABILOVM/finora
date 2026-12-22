@@ -1,6 +1,9 @@
-import type { AccentKind } from './presets';
-import type { SeasonKind } from './season';
+import { FIR_TONES, firBranch, glassBall } from './festive/fir';
+import { blossom, dandelion, petal, treeLeaf, TREES } from './flora';
+import { isSnowSeason, type AccentKind } from './presets';
+import type { SeasonKind, SnowSeason } from './season';
 import { mulberry32, type Rng } from './snow/physics';
+import { streak } from './water';
 
 /**
  * Картинки сезонных частиц и украшений. Каждая рисуется ОДИН раз в маленький холст в памяти, а потом только копируется на экран
@@ -52,105 +55,12 @@ function softDot(ctx: Ctx, r: number, core: string, rim: string, rimAlpha: numbe
   ctx.fill();
 }
 
-/** Капля дождя в полёте: тонкая линия, у хвоста прозрачная, у головы плотная. Голова — справа (по ней частицу поворачивают по ходу полёта). */
-function streak(ctx: Ctx, r: number, color: string): void {
-  const g = ctx.createLinearGradient(-r, 0, r, 0);
-  g.addColorStop(0, rgb(color, 0));
-  g.addColorStop(0.6, rgb(color, 0.55));
-  g.addColorStop(1, rgb(color, 1));
-  ctx.strokeStyle = g;
-  ctx.lineWidth = r * 0.23;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(-r, 0);
-  ctx.lineTo(r, 0);
-  ctx.stroke();
-}
-
 /** Снег в метели: мягкая точка, растянутая вдоль ветра (след от быстрого движения). Длинная ось — по +x, частицу поворачивают по полёту. */
 function windDot(ctx: Ctx, r: number, core: string, rim: string, rimAlpha: number): void {
   ctx.save();
   ctx.scale(3.4, 1);
   softDot(ctx, r, core, rim, rimAlpha);
   ctx.restore();
-}
-
-/** Лепесток с выемкой на конце (как у цветка абрикоса или сакуры): тёмное основание, светлый край. */
-function petal(ctx: Ctx, r: number, base: string, tip: string): void {
-  const g = ctx.createLinearGradient(0, r, 0, -r);
-  g.addColorStop(0, rgb(base, 0.98));
-  g.addColorStop(1, rgb(tip, 0.98));
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.moveTo(0, r);
-  ctx.bezierCurveTo(-r * 0.95, r * 0.35, -r * 0.8, -r * 0.75, -r * 0.22, -r * 0.92);
-  ctx.quadraticCurveTo(0, -r * 0.62, r * 0.22, -r * 0.92);
-  ctx.bezierCurveTo(r * 0.8, -r * 0.75, r * 0.95, r * 0.35, 0, r);
-  ctx.fill();
-  ctx.strokeStyle = rgb(base, 0.5);
-  ctx.lineWidth = r * 0.07;
-  ctx.beginPath();
-  ctx.moveTo(0, r * 0.85);
-  ctx.quadraticCurveTo(r * 0.08, 0, 0, -r * 0.55);
-  ctx.stroke();
-}
-
-/** Пушинка одуванчика: семечко и венчик тонких нитей с точками на концах. */
-function fluff(ctx: Ctx, r: number, thread: string, glow: string, glowAlpha: number): void {
-  softDot(ctx, r * 0.62, glow, glow, glowAlpha);
-  ctx.strokeStyle = rgb(thread, 0.8);
-  ctx.fillStyle = rgb(thread, 0.9);
-  ctx.lineWidth = r * 0.06;
-  ctx.lineCap = 'round';
-  const n = 16;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + (i % 2) * 0.09;
-    const len = r * (i % 3 === 0 ? 0.98 : 0.82);
-    const x = Math.cos(a) * len;
-    const y = Math.sin(a) * len;
-    ctx.beginPath();
-    ctx.moveTo(Math.cos(a) * r * 0.12, Math.sin(a) * r * 0.12);
-    ctx.lineTo(x, y);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(x, y, r * 0.055, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.13, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-/** Лист: заострённый овал с черешком и жилками; одна половина светлее — видно, как он поворачивается. */
-function leaf(ctx: Ctx, r: number, color: string, shade: string): void {
-  const body = () => {
-    ctx.beginPath();
-    ctx.moveTo(-r, 0);
-    ctx.bezierCurveTo(-r * 0.5, -r * 0.72, r * 0.45, -r * 0.62, r, 0);
-    ctx.bezierCurveTo(r * 0.45, r * 0.62, -r * 0.5, r * 0.72, -r, 0);
-  };
-  ctx.fillStyle = rgb(color, 0.97);
-  body();
-  ctx.fill();
-  ctx.save();
-  body();
-  ctx.clip();
-  ctx.fillStyle = rgb(shade, 0.55);
-  ctx.fillRect(-r, 0, r * 2, r);
-  ctx.restore();
-  ctx.strokeStyle = rgb(shade, 0.9);
-  ctx.lineWidth = r * 0.07;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(-r * 1.28, 0);
-  ctx.lineTo(r * 0.9, 0);
-  for (const x of [-0.45, -0.05, 0.35]) {
-    ctx.moveTo(r * x, 0);
-    ctx.lineTo(r * (x + 0.26), -r * 0.3);
-    ctx.moveTo(r * x, 0);
-    ctx.lineTo(r * (x + 0.26), r * 0.3);
-  }
-  ctx.stroke();
 }
 
 /**
@@ -247,7 +157,7 @@ export interface SnowSprites {
   haze: Sprite | null;
 }
 
-export function snowSprites(season: 'winter' | 'blizzard', dark: boolean, dpr: number): SnowSprites {
+export function snowSprites(season: SnowSeason, dark: boolean, dpr: number): SnowSprites {
   // на светлой теме белая снежинка на белой карточке не видна: она вся голубая, без белой середины (иначе выходит «колечко»)
   const core = dark ? '255 255 255' : '158 190 238';
   const rim = dark ? '214 230 255' : '158 190 238';
@@ -278,31 +188,30 @@ export function snowSprites(season: 'winter' | 'blizzard', dark: boolean, dpr: n
 /** Картинки падающих частиц сезона. `dark` — тёмная тема; `dpr` — плотность точек экрана. */
 export function particleSprites(season: SeasonKind, dark: boolean, dpr: number): Sprite[] {
   const list: (Sprite | null)[] = [];
-  if (season === 'winter' || season === 'blizzard') {
-    return snowSprites(season, dark, dpr).flakes;
-  } else if (season === 'rain' || season === 'downpour') {
-    // светлая тема: капля тёмно-голубая; тёмная: светло-голубая
-    const color = dark ? '178 206 246' : '62 100 170';
-    list.push(sprite(12, 10, dpr, 1, 1, false, (c) => streak(c, 10, color)));
+  if (isSnowSeason(season)) return snowSprites(season, dark, dpr).flakes;
+  if (season === 'rain' || season === 'downpour') {
+    // светлая тема: капля тёмно-голубая; тёмная: светло-голубая, со светлой жилкой
+    const [color, light] = dark ? ['150 184 238', '240 247 255'] : ['64 98 164', '178 204 246'];
+    list.push(sprite(11, 10, dpr, 1, 1, false, (c) => streak(c, 10, color!, light!)));
   } else if (season === 'spring') {
+    // абрикос: почти белые лепестки, розовые у основания; изредка целый цветок
     const tones: readonly (readonly [string, string])[] = dark
-      ? [['246 138 176', '255 206 222'], ['255 176 200', '255 232 240'], ['236 118 164', '255 190 212']]
-      : [['236 110 158', '255 184 208'], ['248 150 186', '255 214 228'], ['222 92 146', '250 166 196']];
-    for (const [base, tip] of tones) list.push(sprite(10, 8, dpr, 1, 1, true, (c) => petal(c, 8, base, tip)));
+      ? [['240 128 168', '255 226 236'], ['248 160 190', '255 240 245'], ['226 104 152', '255 206 222']]
+      : [['232 104 152', '255 208 224'], ['240 136 176', '255 224 234'], ['214 84 138', '252 186 208']];
+    for (const [base, tip] of tones) list.push(sprite(10, 8, dpr, 4, 1, true, (c) => petal(c, 8, base, tip)));
+    list.push(sprite(12, 11, dpr, 1, 1.7, true, (c) => blossom(c, 11, tones[0]![0], tones[0]![1])));
   } else if (season === 'summer') {
-    const thread = dark ? '255 250 232' : '148 132 98';
-    const glow = dark ? '255 246 214' : '255 240 196';
-    // только пух одуванчика (без «точек»): его мало, и он должен читаться как пух
-    list.push(sprite(11, 9, dpr, 1, 1, true, (c) => fluff(c, 9, thread, glow, dark ? 0.5 : 0.75)));
+    const thread = dark ? '255 252 240' : '126 112 84';
+    for (let i = 0; i < 2; i++) {
+      const rnd = mulberry32(51 + i);
+      list.push(sprite(11, 10, dpr, 1, 1, false, (c) => dandelion(c, 10, thread, dark ? '196 160 104' : '122 84 44', rnd)));
+    }
   } else {
-    const tones: readonly (readonly [string, string])[] = [
-      ['236 158 44', '178 96 22'],
-      ['222 102 38', '150 58 22'],
-      ['186 62 48', '118 34 30'],
-      ['204 168 56', '140 110 30'],
-      ['150 104 58', '96 64 36'],
-    ];
-    for (const [color, shade] of tones) list.push(sprite(14, 10, dpr, 1, 1, true, (c) => leaf(c, 10, color, shade)));
+    // клёна больше всего; у каждого дерева свой силуэт, размер и цвета
+    for (const [name, weight, boost] of [['maple', 3, 1.12], ['birch', 3, 0.86], ['oak', 2, 1.05], ['willow', 1, 1]] as const) {
+      const tree = TREES[name];
+      tree.tones.forEach((_, tone) => list.push(sprite(13, 10, dpr, weight / tree.tones.length, boost, true, (c) => treeLeaf(c, tree, 10, tone))));
+    }
   }
   return list.filter((s): s is Sprite => s !== null);
 }
@@ -400,16 +309,15 @@ function frost(ctx: Ctx, r: number, dark: boolean): void {
  * карточки, которые начинаются от отступа в 16–20 px, остаются чистыми.
  */
 function leaves(ctx: Ctx, dark: boolean): void {
-  // (x, y, радиус, поворот, цвет, тень цвета) — от дальнего к ближнему
-  const pile: readonly (readonly [number, number, number, number, string, string])[] = [
-    [38, 7, 7, 0.2, '204 168 56', '140 110 30'],
-    [8, 11, 6.5, 2.35, '150 104 58', '96 64 36'],
-    [17, 19, 7.5, -0.35, '186 62 48', '118 34 30'],
-    [25, 9, 9, 0.42, '236 158 44', '178 96 22'],
-    [11, 3, 7, 0.95, '222 102 38', '150 58 22'],
-  ];
-  const lift = dark ? 1.08 : 1;
-  for (const [x, y, r, angle, color, shade] of pile) {
+  // (x, y, радиус, поворот, дерево, оттенок) — от дальнего к ближнему
+  const pile = [
+    [40, 7, 8, 1.9, 'birch', 1],
+    [7, 14, 8, 2.6, 'oak', 0],
+    [19, 19, 8.5, -2.2, 'birch', 0],
+    [27, 8, 10, 1.2, 'maple', 0],
+    [11, 5, 8.5, 0.5, 'maple', 1],
+  ] as const;
+  for (const [x, y, r, angle, tree, tone] of pile) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle);
@@ -417,9 +325,18 @@ function leaves(ctx: Ctx, dark: boolean): void {
     ctx.shadowBlur = 2.5;
     ctx.shadowOffsetX = 0.6;
     ctx.shadowOffsetY = 1.4;
-    leaf(ctx, r * lift, color, shade);
+    treeLeaf(ctx, TREES[tree], r, tone);
     ctx.restore();
   }
+}
+
+/** Еловая веточка с шаром, прижатая к верхнему углу карточки, как на открытке. Занимает полоску у края, заголовок не закрывает. */
+function sprig(ctx: Ctx, dark: boolean, dpr: number): void {
+  const rnd = mulberry32(2027);
+  firBranch(ctx, { x: -4, y: 0, angle: 0.08, length: 46, width: 8, bend: 0.06, snow: 0.5 }, FIR_TONES[dark ? 'dark' : 'light'], rnd);
+  firBranch(ctx, { x: -2, y: -3, angle: 0.95, length: 24, width: 7, bend: -0.12, snow: 0.35 }, FIR_TONES[dark ? 'dark' : 'light'], rnd);
+  glassBall(ctx, 10, 11, 4.8, '206 32 44', dpr);
+  glassBall(ctx, 20, 8.5, 3.4, '236 178 56', dpr);
 }
 
 /**
@@ -436,6 +353,7 @@ export function accentSprite(kind: AccentKind, radius: number, dark: boolean, dp
   ctx.scale(dpr, dpr);
   cornerClip(ctx, radius, ACCENT_SIZE);
   if (kind === 'frost') frost(ctx, radius, dark);
+  else if (kind === 'fir') sprig(ctx, dark, dpr);
   else leaves(ctx, dark);
   return img;
 }

@@ -1,6 +1,7 @@
 import { particleCount, shiftClock } from '../pile';
+import { glidePath, type GlidePoint } from '../glide';
 import { bakePath, envFor, GUST_PERIOD, gustDrift, terminalVelocity, type PathPoint, type SnowEnv } from '../snow/physics';
-import { isSnowSeason } from '../season';
+import { isSnowSeason } from '../presets';
 import { particleSprites, snowSprites, type Sprite } from '../sprites';
 import type { Lander, Sky, SkyCtx } from './types';
 
@@ -13,6 +14,9 @@ import type { Lander, Sky, SkyCtx } from './types';
  * пересчитывается после каждого круга — не повторяется. Общий порыв ветра сносит сразу весь план (дальний, средний, ближний) своей
  * бесконечной анимацией сдвига — все снежинки откликаются на порыв вместе, ближние сильнее. На блоки ложатся только хлопья среднего
  * плана; дальний — тусклый «туман» мелкого снега, ближний — несколько крупных размытых хлопьев у самого экрана (боке).
+ *
+ * Листья, лепестки и семечки летят по своей модели (glide.ts), капли дождя — по прямой. Глубина есть и у них (preset.depth): дальние
+ * мелкие и тусклые, ближние крупные и не в фокусе.
  */
 
 /** Откуда частица появляется и где исчезает: чуть выше и ниже экрана, px. */
@@ -43,8 +47,10 @@ interface Flake {
   size: number;
   half: number;
   alpha: number;
-  /** Скорость падения, px/с (у снега — средняя по пути). */
+  /** Скорость падения, px/с (у запечённого пути — средняя по нему). */
   vy: number;
+  /** Скорость падения этой частицы по пресету, без поправки на глубину. */
+  pace: number;
   vx: number;
   x0: number;
   phase: number;
@@ -53,7 +59,7 @@ interface Flake {
   /** Глубина 0…1 и сопротивление воздуха — для физики снега. */
   z: number;
   size01: number;
-  /** Запечённый путь (снег); null — путь аналитический (остальные сезоны). */
+  /** Запечённый путь (снег, листья, лепестки, семечки); null — путь прямой (дождь). */
   path: PathPoint[] | null;
   time: number;
   startedAt: number;
@@ -66,8 +72,9 @@ export function createLiteSky(ctx: SkyCtx): Sky {
   const { host, preset, season } = ctx;
   let { w, h, dpr, dark } = ctx;
   const snow = isSnowSeason(season);
+  const depth = preset.depth;
   const seed = Math.random() * 1000;
-  let env: SnowEnv | null = snow ? envFor(season as 'winter' | 'blizzard', h, seed) : null;
+  let env: SnowEnv | null = snow ? envFor(season, h, seed) : null;
   let sprites: Sprite[] = [];
   let haze: Sprite | null = null;
   let bokeh: Sprite | null = null;
@@ -106,11 +113,11 @@ export function createLiteSky(ctx: SkyCtx): Sky {
 
   /* ───────────── Картинки ───────────── */
 
-  const spriteOf = (f: Flake): Sprite | null | undefined => (f.kind === 'haze' ? haze : f.kind === 'bokeh' ? bokeh : sprites[f.sprite]);
+  const spriteOf = (f: Flake): Sprite | null | undefined => (snow && f.kind === 'haze' ? haze : snow && f.kind === 'bokeh' ? bokeh : sprites[f.sprite]);
 
   const rebuildSprites = () => {
     if (snow) {
-      const set = snowSprites(season as 'winter' | 'blizzard', dark, dpr);
+      const set = snowSprites(season, dark, dpr);
       sprites = set.flakes;
       haze = set.haze;
       bokeh = set.bokeh;
@@ -133,6 +140,9 @@ export function createLiteSky(ctx: SkyCtx): Sky {
    */
   const pose = (x: number, y: number, half: number, angle: number, flip: number): string =>
     `translate3d(${(x - half).toFixed(1)}px, ${(y - half).toFixed(1)}px, 0) rotate(${angle.toFixed(2)}rad) scaleY(${flip.toFixed(2)})`;
+  /** То же для листа и лепестка: они наклоняются к зрителю вокруг двух осей. */
+  const pose3d = (p: GlidePoint, half: number): string =>
+    `translate3d(${(p.x - half).toFixed(1)}px, ${(p.y - half).toFixed(1)}px, 0) rotate(${p.roll.toFixed(2)}rad) rotateX(${p.pitch.toFixed(2)}rad) rotateY(${p.yaw.toFixed(2)}rad)`;
 
   /** Рисует картинку частицы в её холст (при создании и при смене темы). */
   const paintFlake = (f: Flake) => {
@@ -140,7 +150,9 @@ export function createLiteSky(ctx: SkyCtx): Sky {
     if (!s) return;
     const side = (s.half * 2 * f.size) / s.r;
     f.half = side / 2;
-    f.el.width = Math.max(1, Math.round(side * dpr));
+    // ближние не в фокусе: мелкий холст, растянутый до большого размера, браузер сглаживает — выходит размытие без фильтров
+    const px = !snow && f.kind === 'bokeh' ? Math.min(side * dpr, preset.along ? 30 : 22) : side * dpr;
+    f.el.width = Math.max(1, Math.round(px));
     f.el.height = f.el.width;
     f.el.style.width = `${side}px`;
     f.el.style.height = `${side}px`;
@@ -152,7 +164,7 @@ export function createLiteSky(ctx: SkyCtx): Sky {
 
   const xOf = (f: Flake, t: number): number => {
     const p = f.path;
-    if (!p) return f.x0 + f.vx * t + Math.sin(t * 0.9 + f.phase) * preset.sway;
+    if (!p) return f.x0 + f.vx * t;
     const [a, b, k] = segment(p, t);
     return a.x + (b.x - a.x) * k;
   };
@@ -162,8 +174,6 @@ export function createLiteSky(ctx: SkyCtx): Sky {
     const [a, b, k] = segment(p, t);
     return a.y + (b.y - a.y) * k;
   };
-  /** Кувыркание: частица поворачивается к зрителю то плашмя, то ребром. */
-  const flipOf = (f: Flake, t: number): number => (preset.flutter ? Math.cos(t * 2.1 + f.phase * 3) : 1);
   /** Сколько секунд частица летит от верхнего края (путь повторяется по кругу). Считается по часам, анимацию не спрашиваем. */
   const clock = (f: Flake): number => (Math.max(0, performance.now() - f.startedAt) / 1000) % f.time;
 
@@ -200,18 +210,30 @@ export function createLiteSky(ctx: SkyCtx): Sky {
         if (shine) frame.opacity = f.alpha * glint(angle);
         frames.push(frame);
       }
-    } else {
+    } else if (preset.glide) {
+      const vy = f.pace * speedOf(f);
       f.vx = rand(preset.vx[0], preset.vx[1]);
+      const path = glidePath(
+        preset.glide,
+        { x: rand(-40, w + 40) - (f.vx * (h + EDGE * 2)) / vy / 2, vy, wind: f.vx, sway: preset.sway * (0.6 + 0.8 * Math.random()), spin: f.spin, roll: f.angle, phase: f.phase },
+        -EDGE,
+        h + EDGE,
+        Math.random() * GUST_PERIOD,
+        seed,
+      );
+      f.path = path;
+      const last = path[path.length - 1]!;
+      f.time = Math.max(0.5, last.t);
+      f.vy = (last.y - path[0]!.y) / f.time;
+      for (const p of path) frames.push({ transform: pose3d(p, f.half) });
+    } else {
+      f.vx = rand(preset.vx[0], preset.vx[1]) * speedOf(f);
+      f.vy = f.pace * speedOf(f);
       f.time = (h + EDGE * 2) / f.vy;
       f.x0 = rand(-40, w + 40) - (f.vx * f.time) / 2;
-      // капля вытянута по ходу полёта
-      if (preset.along) f.angle = Math.atan2(f.vy, f.vx);
-      // путь — ломаная: покачивание задано точками примерно раз в секунду, кувыркание — вдвое чаще
-      const steps = Math.min(80, Math.max(3, Math.ceil(f.time / (preset.flutter ? 0.45 : 1.1))));
-      for (let i = 0; i <= steps; i++) {
-        const t = (f.time * i) / steps;
-        frames.push({ transform: pose(xOf(f, t), yOf(f, t), f.half, f.angle + f.spin * t, flipOf(f, t)) });
-      }
+      // капля вытянута по ходу полёта; летит по прямой: двух точек пути хватает
+      f.angle = Math.atan2(f.vy, f.vx);
+      for (const t of [0, f.time]) frames.push({ transform: pose(xOf(f, t), yOf(f, t), f.half, f.angle, 1) });
     }
     const offset = anywhere ? Math.random() * f.time * 1000 : 0;
     f.fall?.cancel();
@@ -223,17 +245,21 @@ export function createLiteSky(ctx: SkyCtx): Sky {
     f.lastY = yOf(f, clock(f));
   };
 
-  /** Во сколько раз эта частица падает быстрее обычного снега: туман медленнее, боке у экрана — быстрее. */
+  /** Во сколько раз эта частица падает быстрее обычной: дальние медленнее, у самого экрана — быстрее. */
   const speedOf = (f: Flake): number => (f.kind === 'haze' ? 0.55 : f.kind === 'bokeh' ? 1.7 : 1);
 
   const addFlake = (kind: Flake['kind'], plane: PlaneName | null) => {
     const el = document.createElement('canvas');
     el.className = 'season-flake';
     (plane ? planes.get(plane)!.el : host).appendChild(el);
-    const depth = Math.random();
-    const sprite = kind === 'flake' ? pickSprite() : 0;
+    const near = Math.random();
+    const sprite = kind === 'flake' || !snow ? pickSprite() : 0;
     const boost = kind === 'flake' ? (sprites[sprite]?.boost ?? 1) : 1;
-    const size = kind === 'haze' ? rand(0.6, 1.1) : kind === 'bokeh' ? rand(12, 22) : (preset.size[0] + (preset.size[1] - preset.size[0]) * depth) * boost;
+    // у снега дальние и ближние — свои картинки (туман и боке), у остального — те же, только мельче и крупнее
+    const own = (preset.size[0] + (preset.size[1] - preset.size[0]) * near) * boost;
+    const size = snow ? (kind === 'haze' ? rand(0.6, 1.1) : kind === 'bokeh' ? rand(12, 22) : own) : own * (kind === 'haze' ? 0.5 : kind === 'bokeh' ? 2.6 : 1);
+    const pace = preset.vy[0] + (preset.vy[1] - preset.vy[0]) * (near * 0.7 + Math.random() * 0.3);
+    const far = snow ? rand(0.35, 0.6) : rand(0.3, 0.5);
     const f: Flake = {
       id: nextId++,
       el,
@@ -242,19 +268,21 @@ export function createLiteSky(ctx: SkyCtx): Sky {
       kind,
       plane,
       lands: kind === 'flake',
-      k: kind === 'haze' ? 0.2 : kind === 'bokeh' ? 1 : 0.3 + 0.6 * depth,
+      k: kind === 'haze' ? 0.2 : kind === 'bokeh' ? 1 : 0.3 + 0.6 * near,
       size,
       half: 0,
       // крупные ближе к зрителю: падают быстрее и видны ярче
-      alpha: kind === 'haze' ? rand(0.35, 0.6) : kind === 'bokeh' ? rand(0.45, 0.75) : preset.alpha[0] + (preset.alpha[1] - preset.alpha[0]) * (depth * 0.6 + Math.random() * 0.4),
-      vy: preset.vy[0] + (preset.vy[1] - preset.vy[0]) * (depth * 0.7 + Math.random() * 0.3),
+      alpha: kind === 'haze' ? far : kind === 'bokeh' ? (snow ? rand(0.45, 0.75) : preset.along ? 0.2 : 0.5) : preset.alpha[0] + (preset.alpha[1] - preset.alpha[0]) * (near * 0.6 + Math.random() * 0.4),
+      vy: pace,
+      pace,
       vx: 0,
       x0: 0,
       phase: 0,
-      angle: Math.random() * Math.PI * 2,
-      spin: kind === 'flake' && sprites[sprite]?.turn ? rand(-preset.spin, preset.spin) * Math.PI * 2 * (snow ? 4 : 1) : 0,
-      z: kind === 'haze' ? 0.1 : kind === 'bokeh' ? 0.95 : 0.35 + 0.3 * depth,
-      size01: kind === 'flake' ? depth : 0.5,
+      // семечко висит зонтиком вверх, остальное повёрнуто как попало
+      angle: preset.glide === 'seed' ? 0 : Math.random() * Math.PI * 2,
+      spin: (kind === 'flake' || !snow) && sprites[sprite]?.turn ? rand(-preset.spin, preset.spin) * Math.PI * 2 * (snow ? 4 : 1) : 0,
+      z: kind === 'haze' ? 0.1 : kind === 'bokeh' ? 0.95 : 0.35 + 0.3 * near,
+      size01: kind === 'flake' ? near : 0.5,
       path: null,
       time: 1,
       startedAt: 0,
@@ -273,7 +301,7 @@ export function createLiteSky(ctx: SkyCtx): Sky {
   /** Сколько частиц каждого рода нужно на этот экран. */
   const wanted = (): Record<Flake['kind'], number> => {
     const n = particleCount(preset.count, w, h);
-    if (!snow) return { flake: n, haze: 0, bokeh: 0 };
+    if (!snow) return { flake: n, haze: Math.round(n * (depth?.far ?? 0)), bokeh: Math.round(n * (depth?.near ?? 0)) };
     return { flake: n, haze: haze ? Math.round(n * 0.6) : 0, bokeh: bokeh ? Math.max(3, Math.min(6, Math.round((w * h) / 110_000))) : 0 };
   };
 
@@ -300,7 +328,7 @@ export function createLiteSky(ctx: SkyCtx): Sky {
       w = nw;
       h = nh;
       dpr = ndpr;
-      if (snow) env = envFor(season as 'winter' | 'blizzard', h, seed);
+      if (snow) env = envFor(season, h, seed);
       if (repaint) {
         rebuildSprites();
         for (const f of flakes) paintFlake(f);
@@ -330,9 +358,9 @@ export function createLiteSky(ctx: SkyCtx): Sky {
         let y = yOf(f, t);
         let before = f.lastY;
         f.lastY = y;
-        // y меньше прежнего — частица долетела до низа и начала путь заново. Снег пересчитывает путь, чтобы не повторяться;
+        // y меньше прежнего — частица долетела до низа и начала путь заново. Рассчитанный путь пересчитывается, чтобы не повторяться;
         // в этот раз она лечь не может (before = y), но в списке остаётся
-        if (snow && y < before - 1) {
+        if (f.path && y < before - 1) {
           fall(f, false);
           t = clock(f);
           y = yOf(f, t);

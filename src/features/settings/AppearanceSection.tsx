@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { Button } from '@/components/Button';
 import { useHideAmounts } from '@/components/hideAmounts';
 import { Icon } from '@/components/Icon';
 import { Segmented } from '@/components/Segmented';
@@ -9,9 +10,12 @@ import { paletteFromHex } from '@/lib/palette';
 import { CUSTOM_SKIN, isBaseSkin } from '@/skinCore';
 import { skinById } from '@/skins';
 import { ChipPicker } from '@/components/ChipPicker';
-import { isSeasonPref, isSnowQuality, seasonOf, weatherEffect, type SeasonKind, type SeasonPref, type SnowQuality, type SnowTier } from '@/season/season';
+import { autoSeason, isSeasonPref, isSnowQuality, weatherEffect, type SeasonKind, type SeasonPref, type SnowQuality, type SnowTier } from '@/season/season';
+import { useSnowTierNow } from '@/season/snowTierNow';
+import { launchSalute } from '@/season/salute';
+import { useFestive } from '@/season/useActiveSeason';
 import { useWeatherCode } from '@/season/useWeatherCode';
-import { readCustomPalette, saveCustomAccent, useAccentPref, useCustomAccent, useFxPref, useSeasonPref, useSkinPref, useSnowQuality, useSnowTierNow, useThemePref, type ThemePref } from '@/theme';
+import { readCustomPalette, saveCustomAccent, useAccentPref, useCustomAccent, useFxPref, useSeasonPref, useSkinPref, useSnowQuality, useThemePref, type ThemePref } from '@/theme';
 import { AccentPicker } from './AccentPicker';
 import { SettingsSection } from './SettingsSection';
 
@@ -23,6 +27,7 @@ const OPTIONS = [
 
 const SEASON_OPTIONS = [
   { value: 'auto', label: 'Авто' },
+  { value: 'newyear', label: 'Новый год', icon: '🎄' },
   { value: 'winter', label: 'Зима', icon: '❄️' },
   { value: 'spring', label: 'Весна', icon: '🌸' },
   { value: 'summer', label: 'Лето', icon: '☀️' },
@@ -42,11 +47,12 @@ const SNOW_TIER_TEXT: Readonly<Record<SnowTier, string>> = { lite: 'Лёгкий
 /** Что сейчас происходит на экране — для подписи под выбором («Авто» зависит от даты и погоды). */
 const SEASON_TEXT: Readonly<Record<SeasonKind, string>> = {
   winter: 'идёт снег',
+  newyear: 'новогодний снегопад',
   spring: 'летят лепестки',
-  summer: 'жара и немного пуха',
+  summer: 'солнце и пух одуванчиков',
   autumn: 'падают листья',
   rain: 'идёт дождь',
-  downpour: 'льёт ливень',
+  downpour: 'льёт ливень с грозой',
   blizzard: 'метель',
 };
 
@@ -63,6 +69,7 @@ export function AppearanceSection() {
   const [season, setSeason] = useSeasonPref();
   const [snow, setSnow] = useSnowQuality();
   const snowNow = useSnowTierNow();
+  const festive = useFestive();
   const weather = weatherEffect(useWeatherCode() ?? null);
   const customHex = useCustomAccent();
   // Палитру «своего цвета» строит генератор (он грузится только здесь) и сохраняет вместе с цветом: основному файлу он при запуске не нужен
@@ -120,12 +127,18 @@ export function AppearanceSection() {
           <div>
             <p className="font-medium">Сезонные эффекты</p>
             <p className="text-sm text-muted">
-              Зимой идёт снег, весной летят лепестки, летом жара и немного пуха, осенью — листья. Снег, лепестки и листья ложатся на блоки;
+              Зимой идёт снег, весной летят лепестки, летом светит солнце и летит пух, осенью — листья. С 15 декабря по 10 января
+              — гирлянда, еловые ветки и салют в полночь. Снег, лепестки и листья ложатся на блоки;
               нажмите на блок, чтобы стряхнуть.
-              {season === 'auto' && ` «Авто» выбирает по дате и по погоде (если в «Погоде» выбран город): дождь — дождь, снегопад — метель. Сейчас ${SEASON_TEXT[weather ?? seasonOf(new Date())]}.`}
+              {season === 'auto' && ` «Авто» выбирает по дате и по погоде (если в «Погоде» выбран город): дождь — дождь, снегопад — метель. Сейчас ${SEASON_TEXT[autoSeason(new Date(), weather)]}.`}
             </p>
           </div>
           <ChipPicker ariaLabel="Сезонные эффекты" options={SEASON_OPTIONS} value={season} onChange={(v) => isSeasonPref(v) && setSeason(v)} />
+          {festive && (
+            <Button variant="secondary" className="self-start" onClick={() => launchSalute()}>
+              Запустить салют
+            </Button>
+          )}
         </div>
       )}
       {/* Режим снега: виден при любом сезоне — в «Авто» погода может включить метель в любой момент */}

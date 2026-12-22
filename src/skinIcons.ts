@@ -142,6 +142,7 @@ export const SKIN_ICON_STYLE: Readonly<Partial<Record<SkinId, IconStyleId | 'pix
   cafe: 'fine',
   nowruz: 'bubble',
   christmas: 'sport',
+  newyear: 'fine',
   halloween: 'sharp',
   valentine: 'bubble',
   bento: 'fine',

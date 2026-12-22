@@ -14,6 +14,7 @@ import UpcomingWidget from '@/features/recurring/UpcomingWidget';
 import { useCategoryIndex, useWalletIndex } from '@/features/transactions/txData';
 import { useRates } from '@/rates/hooks';
 import { useToday } from '@/recurring/useToday';
+import { useFestive } from '@/season/useActiveSeason';
 import { computeWalletsTotal } from '@/rates/walletsTotal';
 import AttentionRow from './AttentionRow';
 import { RatesCard, WeatherCard } from './GlanceCards';
@@ -45,6 +46,8 @@ const SpendingHomeCard = lazy(() => import('./blocks/SpendingHomeCard'));
 const DebtsHomeCard = lazy(() => import('./blocks/DebtsHomeCard'));
 const GoalsHomeCard = lazy(() => import('./blocks/GoalsHomeCard'));
 const ShoppingHomeCard = lazy(() => import('./blocks/ShoppingHomeCard'));
+// Кнопка салюта нужна только в новогоднее время
+const SaluteCard = lazy(() => import('./SaluteCard'));
 const ShortcutsRow = lazy(() => import('./blocks/ShortcutsRow'));
 // Настройка главной и выбор валют блока курсов открываются редко: их код в файл главной не входит
 const HomeEditor = lazy(() => import('./layout/HomeEditor'));
@@ -89,6 +92,7 @@ export default function HomePage() {
   const categoryIndex = useCategoryIndex();
   const { getRate } = useRates();
   const today = useToday();
+  const festive = useFestive();
   const [params] = useSearchParams();
 
   const base = settings?.baseCurrency;
@@ -267,7 +271,18 @@ export default function HomePage() {
       <FirstOperation wallets={wallets} />
     </div>
   );
-  const nodes: ReactNode[] = slots.some((s) => s.block.id === 'hero') ? [] : [first];
+  // тоже не блок: новогодняя строка с кнопкой «Запустить салют» — сама появляется и сама уходит
+  const top = festive
+    ? [
+        <div key="salute" data-home-block="salute">
+          <Suspense fallback={null}>
+            <SaluteCard />
+          </Suspense>
+        </div>,
+        first,
+      ]
+    : [first];
+  const nodes: ReactNode[] = slots.some((s) => s.block.id === 'hero') ? [] : [...top];
   slots.forEach((slot, i) => {
     const width = widthOf(slot);
     nodes.push(
@@ -275,7 +290,7 @@ export default function HomePage() {
         {render(slot, width === 'half')}
       </div>,
     );
-    if (slot.block.id === 'hero') nodes.push(first);
+    if (slot.block.id === 'hero') nodes.push(...top);
     // пустое, пока совета нет: пустой блок места не занимает
     if (i === adviceAt) nodes.push(<div key="weather-advice" data-home-block="weather-advice" ref={setAdviceSlot} />);
   });

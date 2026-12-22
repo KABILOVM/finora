@@ -27,3 +27,25 @@ export function cachedWeatherCode(city: City | null, nowMs: number, load: (cityI
   const code = forecast.current.code;
   return Number.isFinite(age) && age >= 0 && age <= MAX_WEATHER_AGE_MS && Number.isFinite(code) ? code : null;
 }
+
+/** Как часто перечитывать сохранённый прогноз (его обновляет «Погода», когда её открывают). */
+const REREAD_MS = 60_000;
+
+/** Сообщает код погоды сразу, раз в минуту и при возвращении на вкладку; возвращает остановку. */
+export function watchWeatherCode(setting: string | null, onCode: (code: number | null) => void): () => void {
+  const read = () => onCode(cachedWeatherCode(chosenCity(setting), Date.now()));
+  read();
+  const timer = window.setInterval(read, REREAD_MS);
+  const onShow = () => {
+    if (!document.hidden) read();
+  };
+  document.addEventListener('visibilitychange', onShow);
+  window.addEventListener('focus', read);
+  window.addEventListener('storage', read);
+  return () => {
+    window.clearInterval(timer);
+    document.removeEventListener('visibilitychange', onShow);
+    window.removeEventListener('focus', read);
+    window.removeEventListener('storage', read);
+  };
+}
