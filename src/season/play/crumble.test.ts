@@ -16,6 +16,14 @@ describe('разрушение', () => {
     const d = makeDebris([{ x: 100, y: 180, r: 20 }], { vx: 0, vy: 0 }, Math.random);
     for (const c of d.chunks) expect(c.y + c.r).toBeLessThanOrEqual(200 + 1e-9);
   });
+  it('упавшие на блок куски не проваливаются сквозь него', () => {
+    const wide = { left: -2000, right: 2000, y: 200 };
+    const d = makeDebris([{ x: 200, y: 100, r: 24 }], { vx: 0, vy: 0 }, Math.random);
+    for (let i = 0; i < 100; i++) {
+      stepDebris(d, 1 / 60, [wide], () => undefined);
+      for (const c of d.chunks) expect(c.y).toBeLessThanOrEqual(wide.y);
+    }
+  });
   it('куски падают на блок, тают и отдают снег ровно один раз', () => {
     const d = makeDebris([{ x: 200, y: 100, r: 20 }], { vx: 0, vy: 0 }, Math.random);
     let got = 0;

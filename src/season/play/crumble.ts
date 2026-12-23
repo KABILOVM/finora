@@ -71,11 +71,16 @@ export function stepDebris(d: Debris, dt: number, floors: readonly Floor[], land
     c.y += c.vy * dt;
     for (const f of floors) {
       if (c.vy < 0 || c.x < f.left || c.x > f.right || before > f.y + 2 || c.y + c.r < f.y) continue;
-      c.y = f.y - c.r * 0.6;
       if (c.vy > 160) {
+        // отскок — ровно от верха блока: утопленный кусок на следующем шаге прошёл бы насквозь
+        c.y = f.y - c.r;
         c.vy = -c.vy * 0.25;
         c.vx *= 0.55;
-      } else c.lain = dt;
+      } else {
+        // улёгся: чуть утоплен в снег
+        c.y = f.y - c.r * 0.6;
+        c.lain = dt;
+      }
       break;
     }
     return d.age < LIFE;
