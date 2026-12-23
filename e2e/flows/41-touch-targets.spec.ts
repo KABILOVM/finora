@@ -38,7 +38,7 @@ async function expectTapTarget(loc: Locator, what: string, size: { width: number
 }
 
 test.describe('41. Области касания ≥ 44 px', () => {
-  test('«Главная»: глаз «Скрыть суммы» и «Как посчитан итог» принимают касание в 44×44', async ({ page }) => {
+  test('«Главная»: глаз «Скрыть суммы», «Как посчитан итог» и график остатка принимают касание в 44×44', async ({ page }) => {
     for (const size of SIZES) {
       await page.setViewportSize(size);
       await openApp(page);
@@ -47,6 +47,7 @@ test.describe('41. Области касания ≥ 44 px', () => {
       await expectTapTarget(eye, 'глаз', size);
       const info = page.getByRole('button', { name: 'Как посчитан итог' });
       if ((await info.count()) > 0) await expectTapTarget(info, 'значок ⓘ', size);
+      await expectTapTarget(page.getByRole('slider', { name: 'Остаток по дням' }), 'график остатка', size);
     }
   });
 

@@ -4942,9 +4942,13 @@ html[data-skin] .skin-hero {
 }
 
 /* ───── Дашборд главной: линия графика рисуется, маркер пульсирует, полоски растут ───── */
+/* Линия открывается слева направо (отрицательные края — чтобы не срезать толщину линии и тень). */
 @keyframes spark-draw {
   from {
-    stroke-dashoffset: 1;
+    clip-path: inset(-12px 100% -12px -12px);
+  }
+  to {
+    clip-path: inset(-12px);
   }
 }
 @keyframes spark-fade {
@@ -4972,10 +4976,10 @@ html[data-skin] .skin-hero {
     transform: scaleX(0);
   }
 }
+.spark-draw {
+  animation: spark-draw 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards;
+}
 .spark-line {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0;
-  animation: spark-draw 1.4s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
   filter: drop-shadow(0 4px 8px rgb(30 20 120 / 0.35));
 }
 .spark-area {
