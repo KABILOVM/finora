@@ -57,26 +57,37 @@ export function heap(cap: Cap, x: number, amount: number): void {
   for (let i = from; i <= to; i++) {
     const d = Math.abs((i + 0.5) * COLUMN - x) / half;
     if (d >= 1) continue;
-    cap.h[i] = Math.max(cap.h[i]!, Math.min(cap.limit[i]! * 1.6, cap.h[i]! + peak * (1 - d * d) ** 2));
+    // чем выше уже горка, тем меньше она растёт: верхушка остаётся круглой, без плоского среза
+    const max = cap.limit[i]! * 1.6;
+    const room = max > 0 ? Math.max(0, 1 - cap.h[i]! / max) : 0;
+    cap.h[i] = Math.max(cap.h[i]!, Math.min(max, cap.h[i]! + peak * (1 - d * d) ** 2 * room));
   }
 }
 
-/** Шаг полёта: комок падает, отскакивает чуть-чуть, катится и останавливается на блоке. true — лежит и не движется. */
-export function step(b: Body, dt: number, floors: readonly Floor[]): boolean {
+/** Быстрее этого (px/с) комок при ударе разбивается. Положенный с высоты ладони — нет. */
+export const SMASH_SPEED = 520;
+export const speed = (b: Body): number => Math.hypot(b.vx, b.vy);
+
+/** 'air' — летит или катится, 'rest' — лежит, 'smash' — ударился о блок так, что разбился. */
+export type Step = 'air' | 'rest' | 'smash';
+
+/** Шаг полёта: комок падает, отскакивает чуть-чуть, катится и останавливается на блоке. */
+export function step(b: Body, dt: number, floors: readonly Floor[]): Step {
   const before = b.y + b.r;
   b.vy += GRAVITY * dt;
   b.x += b.vx * dt;
   b.y += b.vy * dt;
-  if (b.vy < 0) return false;
+  if (b.vy < 0) return 'air';
   for (const f of floors) {
     if (b.x < f.left || b.x > f.right || before > f.y + 2 || b.y + b.r < f.y) continue;
     b.y = f.y - b.r;
+    if (speed(b) > SMASH_SPEED) return 'smash';
     b.vy = b.vy > 260 ? -b.vy * 0.18 : 0;
     b.vx *= Math.max(0, 1 - 9 * dt);
     if (Math.abs(b.vx) < 4) b.vx = 0;
-    return b.vx === 0 && b.vy === 0;
+    return b.vx === 0 && b.vy === 0 ? 'rest' : 'air';
   }
-  return false;
+  return 'air';
 }
 
 /** Комок `top` положили на комок `base`: радиусы туловища и головы снеговика или null, если не получается. */

@@ -40,7 +40,7 @@ describe('зачерпывание снега', () => {
 
 describe('полёт комка', () => {
   it('падает и останавливается на блоке', () => {
-    const b = body();
+    const b = body({ y: 140 });
     for (let i = 0; i < 300; i++) step(b, 1 / 60, [floor]);
     expect(b.y).toBeCloseTo(floor.y - b.r, 0);
     expect(Math.abs(b.vy)).toBeLessThan(1);
@@ -50,6 +50,17 @@ describe('полёт комка', () => {
     const b = body({ x: 900 });
     for (let i = 0; i < 120; i++) step(b, 1 / 60, [floor]);
     expect(b.y).toBeGreaterThan(floor.y);
+  });
+  it('брошенный с силой разбивается, положенный — нет', () => {
+    const fall = (b: Body) => {
+      for (let i = 0; i < 300; i++) {
+        const r = step(b, 1 / 60, [floor]);
+        if (r !== 'air') return r;
+      }
+      return 'air';
+    };
+    expect(fall(body({ y: 100, vy: 900 }))).toBe('smash');
+    expect(fall(body({ y: 160 }))).toBe('rest');
   });
   it('снизу вверх блок не держит', () => {
     const b = body({ y: 300, vy: -900 });

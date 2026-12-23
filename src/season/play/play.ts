@@ -5,8 +5,9 @@
  */
 import type { Cap } from '../pile';
 import { COLUMN } from '../pile';
-import { drawBall, drawSnowman, headLift } from './draw';
-import { area, BALL_MIN, carve, heap, radiusOf, stackOn, step, type Body, type Floor } from './rules';
+import { makeDebris, MELT, stepDebris, type Debris } from './crumble';
+import { drawBall, drawDebris, drawSnowman, headLift } from './draw';
+import { area, BALL_MAX, BALL_MIN, carve, heap, radiusOf, SMASH_SPEED, speed, stackOn, step, type Body, type Floor } from './rules';
 
 export interface Perch {
   el: Element;
@@ -53,6 +54,13 @@ interface Item extends Body {
 }
 
 const MAX_ITEMS = 8;
+/** Столько нужно провести мышью по снегу, чтобы под ней скатался комок: случайное пересечение края не считается. */
+const SWEEP = 14;
+/** Комок меньше этого, брошенный под мышью, рассыпается обратно. */
+const KEEP = 9;
+/** Размер холста осколков и его положение относительно удара. */
+const BURST_W = 520;
+const BURST_H = 320;
 /** Выше этого над блоком мышь уже не катит комок, а несёт его. */
 const LIFT = 46;
 /** Что нельзя перехватывать: под мышью кнопка, ссылка или поле. */
@@ -70,6 +78,9 @@ export function createSnowPlay(host: PlayHost): SnowPlay {
     trail: { x: number; y: number; t: number }[];
   } | null = null;
   let mouse = { x: 0, y: 0 };
+  /** Мышь идёт по снегу без нажатия: с какого места и какой комок под ней катится. */
+  let sweep: { perch: Element; from: number; item: Item | null } | null = null;
+  const bursts: { debris: Debris; canvas: HTMLCanvasElement; ox: number; oy: number }[] = [];
   let frame = 0;
   let last = 0;
   let cursor = '';
@@ -90,6 +101,7 @@ export function createSnowPlay(host: PlayHost): SnowPlay {
     const look = it.head ? Math.round(Math.max(-1, Math.min(1, (mouse.x - it.x) / 160)) * 10) / 10 : 0;
     const dpr = host.dpr();
     const o = host.origin();
+    it.canvas.style.display = '';
     it.canvas.style.transform = `translate(${it.x - o.x - half}px, ${it.y - o.y - up}px)`;
     const key = `${it.r.toFixed(1)}|${it.head}|${look}|${host.dark()}|${dpr}`;
     if (it.drawn === key) return;
@@ -147,7 +159,8 @@ export function createSnowPlay(host: PlayHost): SnowPlay {
   const roll = (it: Item, p: Perch, x: number) => {
     const nx = Math.max(p.left + it.r * 0.5, Math.min(p.left + p.width - it.r * 0.5, x));
     it.x = nx;
-    if (p.cap) {
+    it.rest = { el: p.el, dx: nx - p.left };
+    if (p.cap && it.r < BALL_MAX) {
       const taken = carve(p.cap, nx - p.left, it.r);
       if (taken > 0) {
         it.snow += taken;
@@ -194,18 +207,25 @@ export function createSnowPlay(host: PlayHost): SnowPlay {
     last = now;
     const floors: Floor[] = host.perches().map((p) => ({ left: p.left, right: p.left + p.width, y: p.top + 1 }));
     for (const it of [...items]) {
-      if (!it.flying) continue;
-      const still = step(it, dt, floors);
-      if (tryStack(it)) continue;
+      if (!it.flying || !items.includes(it)) continue;
+      const impact = { vx: it.vx, vy: it.vy };
+      const state = step(it, dt, floors);
+      if (state === 'smash') {
+        burst(it, impact);
+        continue;
+      }
+      if (tryHit(it)) continue;
+      if (speed(it) <= SMASH_SPEED && tryStack(it)) continue;
       // улетел за край страницы или ниже экрана — растаял
       if (it.y - it.r > window.scrollY + window.innerHeight + 200 || it.x < -100 || it.x > window.innerWidth + 100) {
         remove(it);
         continue;
       }
-      if (still) settle(it);
+      if (state === 'rest') settle(it);
       draw(it);
     }
-    if (items.some((it) => it.flying)) frame = requestAnimationFrame(tick);
+    tickBursts(dt, floors);
+    if (!frame && (bursts.length > 0 || items.some((it) => it.flying))) frame = requestAnimationFrame(tick);
   };
 
   const fly = () => {
@@ -214,15 +234,93 @@ export function createSnowPlay(host: PlayHost): SnowPlay {
     frame = requestAnimationFrame(tick);
   };
 
-  /** Снеговик рассыпается: снег возвращается на блок. */
-  const burst = (it: Item) => {
+  /** Комок или снеговик разваливается на куски; они оседают на блок и возвращают ему снег. */
+  const burst = (it: Item, impact: { vx: number; vy: number } = { vx: 0, vy: 0 }) => {
+    const parts = [{ x: it.x, y: it.y, r: it.r }];
+    if (it.head) parts.push({ x: it.x, y: it.y - headLift(it.r, it.head), r: it.head });
+    const canvas = document.createElement('canvas');
+    canvas.className = 'season-ball';
+    const dpr = host.dpr();
+    canvas.width = BURST_W * dpr;
+    canvas.height = BURST_H * dpr;
+    canvas.style.width = `${BURST_W}px`;
+    canvas.style.height = `${BURST_H}px`;
+    const ox = it.x - BURST_W / 2;
+    const oy = it.y - BURST_H * 0.7;
+    const o = host.origin();
+    canvas.style.transform = `translate(${ox - o.x}px, ${oy - o.y}px)`;
+    host.layer.appendChild(canvas);
+    bursts.push({ debris: makeDebris(parts, impact, Math.random), canvas, ox, oy });
+    remove(it);
+    fly();
+  };
+
+  /** Быстрый комок врезался в лежащий комок или снеговика. */
+  const tryHit = (ball: Item): boolean => {
+    if (speed(ball) <= SMASH_SPEED) return false;
+    for (const other of items) {
+      if (other === ball || other.flying) continue;
+      const body = Math.hypot(ball.x - other.x, ball.y - other.y) < ball.r + other.r;
+      const head = other.head && Math.hypot(ball.x - other.x, ball.y - (other.y - headLift(other.r, other.head))) < ball.r + other.head;
+      if (!body && !head) continue;
+      const impact = { vx: ball.vx, vy: ball.vy };
+      burst(other, impact);
+      burst(ball, impact);
+      return true;
+    }
+    return false;
+  };
+
+  const tickBursts = (dt: number, floors: readonly Floor[]) => {
+    for (const b of [...bursts]) {
+      const alive = stepDebris(b.debris, dt, floors, (x, snow) => {
+        const p = host.perches().find((q) => x >= q.left && x <= q.left + q.width && Math.abs(q.top - (b.oy + BURST_H * 0.7)) < 140);
+        if (!p?.cap) return;
+        heap(p.cap, x - p.left, snow);
+        host.changed(p.el);
+      });
+      const g = b.canvas.getContext('2d');
+      if (g) {
+        const dpr = host.dpr();
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.clearRect(0, 0, BURST_W, BURST_H);
+        drawDebris(g, b.debris.chunks, MELT, b.ox, b.oy, host.dark());
+      }
+      if (!alive) {
+        b.canvas.remove();
+        bursts.splice(bursts.indexOf(b), 1);
+      }
+    }
+  };
+
+  /** Мышь ушла со снега: комок остаётся лежать, совсем маленький — рассыпается обратно. */
+  const endSweep = () => {
+    const it = sweep?.item;
+    sweep = null;
+    if (!it || !items.includes(it) || it.r >= KEEP) return;
     const p = host.perches().find((q) => q.el === it.rest?.el);
     if (p?.cap) {
       heap(p.cap, it.x - p.left, it.snow);
       host.changed(p.el);
     }
-    host.puff(it.x - window.scrollX, it.y - it.r - window.scrollY, 36);
     remove(it);
+  };
+
+  /** Просто провели мышью по снегу — под ней скатывается комок. */
+  const hover = (x: number, y: number) => {
+    const under = itemAt(x, y);
+    const p = sweep ? perchUnder(x, y) : snowAt(x, y);
+    if (!p || (sweep && p.el !== sweep.perch) || y < p.top - LIFT / 2) return endSweep();
+    sweep ??= { perch: p.el, from: x, item: under && !under.head && under.rest?.el === p.el ? under : null };
+    if (!sweep.item) {
+      if (Math.abs(x - sweep.from) < SWEEP || under) return;
+      sweep.item = add(x, p.top - BALL_MIN);
+    }
+    const it = sweep.item;
+    if (!items.includes(it) || it.head) return endSweep();
+    it.flying = false;
+    roll(it, p, x);
+    draw(it);
   };
 
   const onMove = (e: PointerEvent) => {
@@ -230,6 +328,8 @@ export function createSnowPlay(host: PlayHost): SnowPlay {
     const at = page(e);
     mouse = at;
     if (!grab || grab.id !== e.pointerId) {
+      if (e.buttons === 0 && free(e)) hover(at.x, at.y);
+      else endSweep();
       setCursor(free(e) && (itemAt(at.x, at.y) || snowAt(at.x, at.y)) ? 'grab' : '');
       for (const it of items) if (it.head) draw(it);
       return;
@@ -240,6 +340,7 @@ export function createSnowPlay(host: PlayHost): SnowPlay {
     if (!grab.item) grab.item = add(grab.sx, grab.sy);
     const it = grab.item;
     // снеговика не таскают — только нажимают
+    sweep = null;
     if (it.head) return;
     it.flying = false;
     it.rest = null;
@@ -267,16 +368,18 @@ export function createSnowPlay(host: PlayHost): SnowPlay {
       return true;
     }
     if (!g.moved) return true;
+    it.rest = null;
     // бросок: скорость мыши за последние мгновения
-    const first = g.trail[0]!;
     const end = g.trail[g.trail.length - 1]!;
+    // только самые свежие точки: замах перед паузой скорость не занижает
+    const first = g.trail.find((q) => end.t - q.t <= 100)!;
     const span = (end.t - first.t) / 1000;
     const still = e.timeStamp - end.t > 90 || span <= 0;
     const limit = (v: number) => Math.max(-1600, Math.min(1600, v));
     it.vx = still ? 0 : limit((end.x - first.x) / span);
     it.vy = still ? 0 : limit((end.y - first.y) / span);
     it.flying = true;
-    if (!tryStack(it)) fly();
+    if (speed(it) > SMASH_SPEED || !tryStack(it)) fly();
     return true;
   };
 
@@ -288,6 +391,7 @@ export function createSnowPlay(host: PlayHost): SnowPlay {
     if (!item && !perch) return false;
     // иначе мышь начнёт выделять текст на странице
     e.preventDefault();
+    sweep = null;
     if (item) item.flying = false;
     grab = { id: e.pointerId, item, perch, sx: at.x, sy: at.y, moved: false, trail: [{ ...at, t: e.timeStamp }] };
     setCursor('grabbing');
@@ -299,7 +403,7 @@ export function createSnowPlay(host: PlayHost): SnowPlay {
     for (const it of [...items]) {
       if (it.rest && grab?.item !== it) {
         const p = perches.find((q) => q.el === it.rest!.el);
-        // блока больше нет (открыли другую страницу) — комок уходит вместе с ним
+        // блока больше нет на странице (открыли другую) — комок уходит вместе с ним
         if (!p) {
           remove(it);
           continue;
@@ -324,6 +428,7 @@ export function createSnowPlay(host: PlayHost): SnowPlay {
     sync,
     stop: () => {
       cancelAnimationFrame(frame);
+      for (const b of bursts.splice(0)) b.canvas.remove();
       document.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointercancel', onCancel);
       setCursor('');
