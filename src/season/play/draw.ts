@@ -1,6 +1,6 @@
 /** Как выглядят комок, снеговик и осколки: только рисование на холсте. `x`, `y` — центр нижнего комка. */
 
-function ball(g: CanvasRenderingContext2D, x: number, y: number, r: number, dark: boolean): void {
+function ball(g: CanvasRenderingContext2D, x: number, y: number, r: number, dark: boolean, turn = 0): void {
   g.fillStyle = dark ? 'rgb(233 236 242)' : 'rgb(250 252 255)';
   g.beginPath();
   // чуть неровный край: комок слеплен руками
@@ -25,6 +25,13 @@ function ball(g: CanvasRenderingContext2D, x: number, y: number, r: number, dark
   g.arc(x, y, r * 0.96, 0.05 * Math.PI, 0.8 * Math.PI);
   g.quadraticCurveTo(x, y + r * 0.45, x + Math.cos(0.05 * Math.PI) * r * 0.96, y + Math.sin(0.05 * Math.PI) * r * 0.96);
   g.fill();
+  // ямки на боку поворачиваются вместе с комком: видно, что он катится
+  g.fillStyle = 'rgb(140 162 200 / 0.35)';
+  for (const [at, far, size] of [[0, 0.55, 0.11], [2.3, 0.4, 0.08], [4.1, 0.62, 0.07]] as const) {
+    g.beginPath();
+    g.arc(x + Math.cos(at + turn) * r * far, y + Math.sin(at + turn) * r * far, Math.max(0.8, r * size), 0, Math.PI * 2);
+    g.fill();
+  }
 }
 
 export const drawBall = ball;
