@@ -880,6 +880,17 @@ html[data-hero='banner'] .hero-amount {
 .season-accent {
   z-index: 1;
 }
+/* Комки и снеговики (season/play/play.ts): поверх сугробов; над ними и над снегом курсор — «рука». */
+.season-ball {
+  z-index: 3;
+}
+:root[data-snow-grab='grab'] * {
+  cursor: grab !important;
+}
+:root[data-snow-grab='grabbing'] * {
+  cursor: grabbing !important;
+  user-select: none;
+}
 /*
  * Лето: жара. Позади частиц и лежащего, поверх страницы: солнце в верхнем углу с расходящимися лучами, блики объектива на линии от
  * него, жар от земли у нижнего края и два широких полупрозрачных «марева», которые медленно поднимаются вверх и тают. Всё это — прозрачность и сдвиг (transform) одной

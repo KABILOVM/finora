@@ -74,6 +74,8 @@ export const SEASON_PRESETS: Readonly<Record<SeasonKind, SeasonPreset>> = {
 
 /** Наибольшая высота сугроба в середине блока, px. */
 export const CAP_HEIGHT = 12;
+/** То же на компьютере, где из снега можно лепить (play/play.ts): его должно хватать на комки. */
+export const CAP_HEIGHT_PLAY = 20;
 /** Россыпь: одна лежащая частица на столько px ширины блока и не больше стольких на блок. */
 export const SCATTER_SPACING = 15;
 export const SCATTER_MAX = 26;
