@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { CLAUDE_DEVICE_ID } from '@/features/claude/apiKeys';
 import { Glyph } from '@/components/Glyph';
 import { Icon } from '@/components/Icon';
 import { Badge } from '@/components/Badge';
@@ -42,6 +43,7 @@ export function TransactionRow({ tx, wallets, categories, syncEnabled, onOpen, m
   const linked = Boolean(tx.debtId) || Boolean(tx.recurringRuleId);
   // у движения денег по долгу категории нет по замыслу: «Без категории» звучало бы как недоделка
   const title = tx.debtId && tx.kind !== 'transfer' && tx.categoryId === null ? 'Долг' : v.title;
+  const fromClaude = tx.deviceId === CLAUDE_DEVICE_ID;
   const fresh = useIsFresh(tx.id);
   const rowRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -77,10 +79,11 @@ export function TransactionRow({ tx, wallets, categories, syncEnabled, onOpen, m
         }
         title={title}
         subtitle={
-          linked ? (
+          linked || fromClaude ? (
             <>
               {v.subtitle && <span className="block truncate">{v.subtitle}</span>}
-              <TxTags tx={tx} />
+              {fromClaude && <span className="block text-xs font-medium text-brand">от Claude</span>}
+              {linked && <TxTags tx={tx} />}
             </>
           ) : (
             v.subtitle || undefined
