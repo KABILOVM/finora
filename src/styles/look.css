@@ -884,6 +884,10 @@ html[data-hero='banner'] .hero-amount {
 .season-ball {
   z-index: 3;
 }
+/* «Спокойный» снег на компьютере (season/sky/dots.ts): фон под карточками не плывёт, чтобы не перерисовывать их каждый кадр. */
+:root[data-snow-calm] body::before {
+  animation: none;
+}
 :root[data-snow-grab='grab'] * {
   cursor: grab !important;
 }
