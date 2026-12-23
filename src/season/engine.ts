@@ -1,10 +1,11 @@
 import { accentCorner, capClear, capFill, capLand, capSparkles, capVolume, COLUMN, cornerDrop, makeCap, makeScatter, scatterLand, usableLedge, type Cap, type Scatter } from './pile';
-import { CAP_HEIGHT, SCATTER_MAX, SCATTER_SPACING, SEASON_PRESETS, isSnowSeason } from './presets';
+import { CAP_HEIGHT, CAP_HEIGHT_PLAY, SCATTER_MAX, SCATTER_SPACING, SEASON_PRESETS, isSnowSeason } from './presets';
 import { SNOW_TIER_EVENT } from './snowTierNow';
 import type { SeasonKind, SnowQuality, SnowTier } from './season';
 import { afterDemotion, afterStable, lower, readHints, readMemo, resolveTier, writeMemo, type DemoteMemo, type Resolved } from './snow/tier';
 import { createLiteSky } from './sky/lite';
 import type { Lander, Sky, SkyCtx } from './sky/types';
+import { createSnowPlay, type Perch, type SnowPlay } from './play/play';
 import { ACCENT_SIZE, accentSprite, paintSprout, particleSprites, type Sprite } from './sprites';
 import { SPLASH, splashStrip } from './water';
 
@@ -25,7 +26,8 @@ import { SPLASH, splashStrip } from './water';
 const LEDGE_SELECTOR = '.card, .skin-hero';
 /** Поля холста с лежащим: по бокам, над верхним краем блока и под ним (снег чуть свисает и огибает скруглённые углы), px. */
 const PAD = 8;
-const RISE = 18;
+/** Запас холста над самым высоким сугробом, px. */
+const HEADROOM = 6;
 const SINK = 16;
 /** Как часто код смотрит на частицы и блоки, мс (не каждый кадр: падение рисует браузер). */
 const TICK_MS = 110;
@@ -99,6 +101,13 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
   const ledgeless = preset.pile === 'none';
   /** На блоке что-то лежит (сугроб, россыпь), а не только брызгает. */
   const holdsPile = preset.pile === 'cap' || preset.pile === 'scatter';
+
+  /** Компьютер с мышью и снег: сугробы выше, и из них можно лепить (play/play.ts). */
+  const playable = preset.pile === 'cap' && (window.matchMedia?.('(min-width: 768px) and (hover: hover) and (pointer: fine)').matches ?? false);
+  const capHeight = playable ? CAP_HEIGHT_PLAY : CAP_HEIGHT;
+  /** Насколько холст лежащего выше блока: с запасом под горку от рассыпанного комка. */
+  const rise = playable ? Math.ceil(capHeight * 1.6) + HEADROOM : capHeight + HEADROOM;
+  let play: SnowPlay | null = null;
 
   let w = window.innerWidth;
   let h = window.innerHeight;
@@ -181,6 +190,7 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
       l.drawnAt = 0;
       l.accentKey = '';
     }
+    play?.sync(true);
   };
 
   const resize = () => {
@@ -379,7 +389,7 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
     l.radius = Math.max(0, Math.min(parseFloat(style.borderTopLeftRadius) || 0, l.width / 2, l.height / 2, 40));
     l.builtWidth = l.width;
     if (preset.pile === 'cap') {
-      l.cap = makeCap(l.width, CAP_HEIGHT, l.radius);
+      l.cap = makeCap(l.width, capHeight, l.radius);
       capFill(l.cap, filled, Math.random);
     } else {
       l.scatter = makeScatter(l.width - l.radius, SCATTER_SPACING, SCATTER_MAX);
@@ -394,7 +404,7 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
     l.drawnAt = 0;
   };
 
-  const pileCss = (l: Ledge): [number, number] => [Math.ceil(l.width) + PAD * 2, RISE + SINK];
+  const pileCss = (l: Ledge): [number, number] => [Math.ceil(l.width) + PAD * 2, rise + SINK];
 
   const makeCanvas = (className: string, cssW: number, cssH: number): HTMLCanvasElement => {
     const c = document.createElement('canvas');
@@ -408,7 +418,7 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
   };
 
   /** Линия, на которой лежит снег в точке `x` от левого края блока: у скруглённых углов она ниже верхнего края. */
-  const baseAt = (l: Ledge, x: number): number => RISE + Math.min(SINK - 3, cornerDrop(Math.min(x, l.width - x), l.radius));
+  const baseAt = (l: Ledge, x: number): number => rise + Math.min(SINK - 3, cornerDrop(Math.min(x, l.width - x), l.radius));
 
   /** Несколько тонких сосулек там, где козырёк снега тяжелее: места и длина зависят только от блока и при перерисовке не прыгают. */
   const drawIcicles = (g: CanvasRenderingContext2D, l: Ledge, cap: Cap, lip: (i: number) => number) => {
@@ -418,7 +428,7 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
       if (sp.depth > 0.36 || cap.h[i]! < 5) continue;
       const x = PAD + sp.x;
       const top = baseAt(l, sp.x) + lip(i) - 1.5;
-      const len = Math.min(RISE + SINK - top - 0.5, 4 + sp.depth * 20);
+      const len = Math.min(rise + SINK - top - 0.5, 4 + sp.depth * 20);
       const ice = g.createLinearGradient(0, top, 0, top + len);
       ice.addColorStop(0, dark ? 'rgb(214 230 255 / 0.95)' : 'rgb(176 202 242 / 0.95)');
       ice.addColorStop(1, dark ? 'rgb(190 214 255 / 0.55)' : 'rgb(132 168 226 / 0.75)');
@@ -488,7 +498,7 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
     g.shadowOffsetY = 3;
     g.fill();
     // снег освещён сверху: верхушка белая, к низу — голубая тень
-    const fill = g.createLinearGradient(0, RISE - CAP_HEIGHT, 0, RISE + SINK);
+    const fill = g.createLinearGradient(0, rise - capHeight, 0, rise + SINK);
     fill.addColorStop(0, dark ? 'rgb(252 253 255)' : 'rgb(255 255 255)');
     fill.addColorStop(0.55, dark ? 'rgb(232 240 255)' : 'rgb(238 245 255)');
     fill.addColorStop(1, dark ? 'rgb(178 200 240)' : 'rgb(190 210 242)');
@@ -507,7 +517,7 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
       g.clip();
       g.globalAlpha = dark ? 0.1 : 0.07;
       g.fillStyle = grain;
-      g.fillRect(0, 0, PAD * 2 + l.width, RISE + SINK);
+      g.fillRect(0, 0, PAD * 2 + l.width, rise + SINK);
       g.restore();
     }
     if (!dark) {
@@ -566,8 +576,8 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
     g.clearRect(0, 0, cssW, cssH);
     if (preset.accent === 'sprout' && l.corner !== null && l.width >= 180) {
       const at = l.corner === 'left' ? 0.2 : 0.8;
-      paintSprout(g, PAD + l.width * at, RISE + 0.5, 13, dark);
-      paintSprout(g, PAD + l.width * at + (l.corner === 'left' ? 11 : -11), RISE + 0.5, 8.5, dark);
+      paintSprout(g, PAD + l.width * at, rise + 0.5, 13, dark);
+      paintSprout(g, PAD + l.width * at + (l.corner === 'left' ? 11 : -11), rise + 0.5, 8.5, dark);
     }
     if (l.cap) drawCap(g, l, l.cap);
     else if (l.scatter) drawScatter(g, l, l.scatter);
@@ -583,7 +593,7 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
       l.drawnAt = 0;
     }
     const x = snap(l.docLeft - originX - PAD);
-    const y = snap(l.docTop - originY - RISE);
+    const y = snap(l.docTop - originY - rise);
     if (x !== l.px || y !== l.py) {
       l.pile.style.transform = `translate(${x}px, ${y}px)`;
       l.px = x;
@@ -649,6 +659,7 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
       if (Math.abs(l.width - l.builtWidth) > 3) buildPile(l);
       place(l);
     }
+    play?.sync();
   };
 
   /**
@@ -787,14 +798,14 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
         any = true;
         const x = (i + 0.5) * COLUMN;
         for (let j = 0; j < (height > 5 ? 2 : 1); j++) {
-          fling(l.left + x + rand(-2, 2), l.top + baseAt(l, x) - RISE - Math.random() * height, rand(-60, 60), rand(-120, -20), Math.random() < 0.7 ? 0 : 1, rand(1.2, 3.2), 0, rand(0.75, 1), rand(0.9, 1.5));
+          fling(l.left + x + rand(-2, 2), l.top + baseAt(l, x) - rise - Math.random() * height, rand(-60, 60), rand(-120, -20), Math.random() < 0.7 ? 0 : 1, rand(1.2, 3.2), 0, rand(0.75, 1), rand(0.9, 1.5));
         }
       }
       capClear(cap);
     } else if (l.scatter && l.scatter.items.length > 0) {
       any = true;
       for (const item of l.scatter.items) {
-        fling(l.left + item.x, l.top + baseAt(l, item.x) - RISE - item.scale * 0.3, rand(-70, 70), rand(-150, -40), item.sprite, item.scale, item.angle, 0.95, rand(1.6, 2.4));
+        fling(l.left + item.x, l.top + baseAt(l, item.x) - rise - item.scale * 0.3, rand(-70, 70), rand(-150, -40), item.sprite, item.scale, item.angle, 0.95, rand(1.6, 2.4));
       }
       l.scatter.items.length = 0;
     }
@@ -901,11 +912,15 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
   /* Нажатие (не прокрутка): палец почти не сдвинулся и быстро поднялся. При прокрутке браузер шлёт pointercancel, а не pointerup. */
   let down: { id: number; x: number; y: number; at: number } | null = null;
   const onDown = (e: PointerEvent) => {
+    down = null;
+    // потянули снег — это игра; просто нажали и отпустили — как обычно, стряхнуть (onUp)
+    play?.down(e);
     down = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp };
   };
   const onUp = (e: PointerEvent) => {
     const d = down;
     down = null;
+    if (play?.up(e)) return;
     if (!d || d.id !== e.pointerId || e.timeStamp - d.at > 700 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12) return;
     let el = e.target instanceof Element ? e.target.closest(LEDGE_SELECTOR) : null;
     while (el && !ledges.has(el)) el = el.parentElement?.closest(LEDGE_SELECTOR) ?? null;
@@ -938,11 +953,36 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('pagehide', finishSession);
   window.addEventListener('finora-theme-change', onTheme);
-  document.addEventListener('pointerdown', onDown, { capture: true, passive: true });
+  // не passive: игре со снегом нужно отменить выделение текста
+  document.addEventListener('pointerdown', onDown, { capture: true });
+  if (playable) {
+    play = createSnowPlay({
+      layer: ground,
+      perches: () => {
+        const out: Perch[] = [];
+        for (const l of ledges.values()) if (l.cap && l.near && !l.clipped) out.push({ el: l.el, left: l.docLeft, top: l.docTop, width: l.width, cap: l.cap });
+        return out;
+      },
+      origin: () => ({ x: originX, y: originY }),
+      changed: (el) => {
+        const l = ledges.get(el);
+        if (!l) return;
+        l.dirty = true;
+        if (l.pile) drawPile(l, performance.now());
+      },
+      puff: (x, y, count) => {
+        for (let i = 0; i < count; i++) fling(x + rand(-10, 10), y + rand(-8, 8), rand(-150, 150), rand(-220, -30), Math.random() < 0.7 ? 0 : 1, rand(1.4, 3.6), 0, rand(0.75, 1), rand(0.8, 1.4));
+      },
+      dark: () => dark,
+      dpr: () => dpr,
+    });
+  }
   document.addEventListener('pointerup', onUp, { capture: true, passive: true });
 
   return () => {
     stop();
+    play?.stop();
+    play = null;
     cancelAnimationFrame(followFrame);
     followUntil = 0;
     mo?.disconnect();
