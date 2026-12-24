@@ -2,8 +2,9 @@ import type { Page } from '@playwright/test';
 import { expect, openApp, test, waitReady } from '../helpers';
 
 /**
- * Сколько непрозрачных точек в холсте с лежащим снегом у блока `selector` (−1 — холста у блока нет). Холст блока — тот, что стоит
- * над его верхним краем: на 8 px левее и на 18 px выше (поля холста в src/season/engine.ts).
+ * Сколько непрозрачных точек в холсте с лежащим снегом у блока `selector` (−1 — холста у блока нет). Холст блока — тот, что начинается
+ * на 8 px левее и заходит на блок на 16 px (PAD и SINK в src/season/engine.ts). По верхнему краю искать нельзя: на компьютере, где из снега
+ * лепят, сугроб выше, и холст начинается выше, чем на телефоне.
  */
 const snowOn = (page: Page, selector: string): Promise<number> =>
   page.evaluate((sel) => {
@@ -12,7 +13,7 @@ const snowOn = (page: Page, selector: string): Promise<number> =>
     const q = card.getBoundingClientRect();
     const pile = Array.from(document.querySelectorAll<HTMLCanvasElement>('.season-pile')).find((p) => {
       const r = p.getBoundingClientRect();
-      return Math.abs(r.left - (q.left - 8)) < 2 && Math.abs(r.top - (q.top - 18)) < 2;
+      return Math.abs(r.left - (q.left - 8)) < 2 && Math.abs(r.bottom - (q.top + 16)) < 2;
     });
     const data = pile?.getContext('2d')?.getImageData(0, 0, pile.width, pile.height).data;
     if (!data) return -1;
