@@ -126,7 +126,8 @@ export function GoalPlanCard({ base, forecast, day, leftThisMonthMinor, activeGo
 
       <WhatIfList base={base} categories={categories} advice={day.categories} remainingMinor={remainingMinor} monthlyNeedMinor={monthlyNeedMinor} />
 
-      <div className="flex items-center justify-between gap-2">
+      {/* flex-wrap: на узком экране и крупном шрифте кнопка и подпись не помещаются в строку и раздвигали страницу вбок */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Button variant="secondary" icon="settings" onClick={onEssential}>
           Обязательные категории
         </Button>

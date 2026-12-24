@@ -3,6 +3,7 @@ import { CAP_HEIGHT, CAP_HEIGHT_PLAY, SCATTER_MAX, SCATTER_SPACING, SEASON_PRESE
 import { SNOW_TIER_EVENT } from './snowTierNow';
 import type { SeasonKind, SnowQuality, SnowTier } from './season';
 import { afterDemotion, afterStable, lower, readHints, readMemo, resolveTier, writeMemo, type DemoteMemo, type Resolved } from './snow/tier';
+import { createDotSky } from './sky/dots';
 import { createLiteSky } from './sky/lite';
 import type { Lander, Sky, SkyCtx } from './sky/types';
 import { createSnowPlay, type Perch, type SnowPlay } from './play/play';
@@ -108,6 +109,8 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
   /** Насколько холст лежащего выше блока: с запасом под горку от рассыпанного комка. */
   const rise = playable ? Math.ceil(capHeight * 1.6) + HEADROOM : capHeight + HEADROOM;
   let play: SnowPlay | null = null;
+  /** Там же в режиме «Авто» снег «спокойный»: точки вместо хлопьев и никаких тяжёлых режимов (sky/dots.ts). */
+  const calm = playable && quality === 'auto';
 
   let w = window.innerWidth;
   let h = window.innerHeight;
@@ -211,7 +214,7 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
       rebuildSprites();
     }
     if (flight) flight.resize(w, h, dpr);
-    else flight = createLiteSky(skyCtx());
+    else flight = calm ? createDotSky(skyCtx()) : createLiteSky(skyCtx());
     needSurvey = true;
     follow(300);
   };
@@ -451,7 +454,7 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
     const wave = (i: number): number => 0.5 * Math.sin(i * 0.19 + l.seed) + 0.3 * Math.sin(i * 0.47 + l.seed * 2.3) + 0.2 * Math.sin(i * 1.05 + l.seed * 4.1);
     const lip = (i: number): number => Math.min(5, cap.h[i]! * 0.5) * (0.5 + 0.5 * wave(i));
     // сосульки — под козырьком: снег рисуется поверх их корней
-    drawIcicles(g, l, cap, lip);
+    if (!playable) drawIcicles(g, l, cap, lip);
     g.beginPath();
     let any = false;
     // сугроб — один или несколько кусков: там, где снега нет (у скруглённых углов, после стряхивания), контур не ведём
@@ -491,6 +494,17 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
       from = to;
     }
     if (!any) return;
+    // на компьютере снег ровный, одним цветом: без теней, зерна и искр — он перерисовывается на каждое движение комка
+    if (playable) {
+      g.fillStyle = dark ? 'rgb(233 236 242)' : 'rgb(250 252 255)';
+      g.fill();
+      if (!dark) {
+        g.strokeStyle = 'rgb(150 176 220 / 0.7)';
+        g.lineWidth = 1;
+        g.stroke();
+      }
+      return;
+    }
     // мягкая голубая тень на карточке под сугробом (снег отбрасывает рассеянную тень), потом чёткая — отделяет снег от светлого фона
     g.fillStyle = dark ? 'rgb(10 14 24)' : 'rgb(236 242 252)';
     g.shadowColor = dark ? 'rgb(0 0 0 / 0.45)' : 'rgb(70 110 180 / 0.3)';
@@ -947,7 +961,12 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
 
   resize();
   start();
-  if (snow) void chooseTier();
+  if (snow && !calm) void chooseTier();
+  if (calm) {
+    markTier('lite');
+    // плывущий под стеклянными карточками фон стоит дороже самого снега: пока идёт «спокойный» снег, он замирает (look.css)
+    document.documentElement.setAttribute('data-snow-calm', '');
+  }
   window.addEventListener('resize', resize);
   window.addEventListener('scroll', onScroll, { passive: true });
   document.addEventListener('visibilitychange', onVisibility);
@@ -955,12 +974,14 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
   window.addEventListener('finora-theme-change', onTheme);
   // не passive: игре со снегом нужно отменить выделение текста
   document.addEventListener('pointerdown', onDown, { capture: true });
+  const redraw = new Set<Ledge>();
   if (playable) {
     play = createSnowPlay({
       layer: ground,
       perches: () => {
         const out: Perch[] = [];
-        for (const l of ledges.values()) if (l.cap && l.near && !l.clipped) out.push({ el: l.el, left: l.docLeft, top: l.docTop, width: l.width, cap: l.cap });
+        // и ушедшие за экран тоже: снеговик на них никуда не девается, пока блок есть на странице
+        for (const l of ledges.values()) if (l.cap && l.el.isConnected) out.push({ el: l.el, left: l.docLeft, top: l.docTop, width: l.width, cap: l.cap });
         return out;
       },
       origin: () => ({ x: originX, y: originY }),
@@ -968,7 +989,12 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
         const l = ledges.get(el);
         if (!l) return;
         l.dirty = true;
-        if (l.pile) drawPile(l, performance.now());
+        // не чаще раза в кадр, сколько бы раз ни двинулась мышь
+        if (redraw.size === 0) requestAnimationFrame(() => {
+          for (const q of redraw) if (q.pile) drawPile(q, performance.now());
+          redraw.clear();
+        });
+        redraw.add(l);
       },
       puff: (x, y, count) => {
         for (let i = 0; i < count; i++) fling(x + rand(-10, 10), y + rand(-8, 8), rand(-150, 150), rand(-220, -30), Math.random() < 0.7 ? 0 : 1, rand(1.4, 3.6), 0, rand(0.75, 1), rand(0.8, 1.4));
@@ -999,6 +1025,7 @@ export function startSeason(sky: HTMLElement, ground: HTMLElement, season: Seaso
     alive = false;
     swap++;
     if (snow) markTier(null);
+    document.documentElement.removeAttribute('data-snow-calm');
     flight?.stop();
     flight = null;
     ledges.clear();

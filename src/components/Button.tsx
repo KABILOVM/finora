@@ -19,6 +19,8 @@ export function buttonClasses(variant: ButtonVariant, size: ButtonSize = 'md', f
     'btn inline-flex select-none items-center justify-center gap-2 rounded-control px-5 font-semibold transition duration-200 ease-spring active:scale-[0.97]',
     // Область касания ≥ 44px.
     size === 'lg' ? 'min-h-[54px] text-lg' : 'min-h-[46px] text-base',
+    // Значок не сжимается, когда подписи тесно.
+    '[&>svg]:shrink-0',
     'disabled:cursor-not-allowed disabled:opacity-50 aria-busy:cursor-progress',
     BUTTON_VARIANTS[variant],
     fullWidth && 'w-full',

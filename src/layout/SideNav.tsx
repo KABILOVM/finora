@@ -56,7 +56,7 @@ export function SideNav({ status }: { status?: ReactNode }) {
         </span>
         <Wordmark className="text-xl" />
       </div>
-      <Link {...addLink} className={cn(buttonClasses('primary', 'md', true), 'whitespace-nowrap')}>
+      <Link {...addLink} className={cn(buttonClasses('primary', 'md', true), 'whitespace-nowrap !px-3')}>
         <Icon name="plus" size={22} strokeWidth={2.5} />
         {ADD_LABEL}
       </Link>
