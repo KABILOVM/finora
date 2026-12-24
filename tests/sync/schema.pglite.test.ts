@@ -106,7 +106,7 @@ describe('схема: структура', () => {
         )
       ).rows[0];
     const before = await snapshot();
-    expect(before).toMatchObject({ policies: 34, triggers: 9 }); // 3 политики × 11 таблиц (9 синхронизации + подписки и настройки напоминаний) + 1 у курсов; по триггеру на каждую из 9 таблиц синхронизации
+    expect(before).toMatchObject({ policies: 37, triggers: 9 }); // 3 политики × 12 таблиц (9 синхронизации + подписки, настройки напоминаний и ключи коннектора) + 1 у курсов; по триггеру на каждую из 9 таблиц синхронизации
     const { userId } = await userWithWallet();
     await server.applySchema();
     await server.applySchema();
@@ -114,18 +114,18 @@ describe('схема: структура', () => {
     expect(await server.transportFor(userId).pull('wallets', 0, 10)).toHaveLength(1);
   });
 
-  it('каталог: у всех 13 таблиц public включена RLS; политик 34 (select/insert/update × 11 таблиц + 1 у курсов), других нет', async () => {
+  it('каталог: у всех 14 таблиц public включена RLS; политик 37 (select/insert/update × 12 таблиц + 1 у курсов), других нет', async () => {
     const tables = await server.db.query<{ relname: string; relrowsecurity: boolean }>(
       `select relname, relrowsecurity from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' order by relname`,
     );
-    expect(tables.rows.map((r) => r.relname)).toEqual([...SYNC_TABLES, 'exchange_rates', 'push_log', 'push_subscriptions', 'reminder_settings'].sort());
+    expect(tables.rows.map((r) => r.relname)).toEqual([...SYNC_TABLES, 'api_keys', 'exchange_rates', 'push_log', 'push_subscriptions', 'reminder_settings'].sort());
     expect(tables.rows.every((r) => r.relrowsecurity)).toBe(true);
     const policies = await server.db.query<{ tablename: string; cmd: string; roles: string }>(
       `select tablename, cmd, roles::text as roles from pg_policies where schemaname = 'public' order by tablename, cmd`,
     );
-    expect(policies.rows).toHaveLength(34);
+    expect(policies.rows).toHaveLength(37);
     expect(policies.rows.filter((p) => p.tablename === 'push_log'), 'журнал отправленного: политик нет').toEqual([]);
-    for (const t of [...SYNC_TABLES, 'push_subscriptions', 'reminder_settings']) {
+    for (const t of [...SYNC_TABLES, 'api_keys', 'push_subscriptions', 'reminder_settings']) {
       const own = policies.rows.filter((p) => p.tablename === t);
       expect(own.map((p) => p.cmd).sort(), t).toEqual(['INSERT', 'SELECT', 'UPDATE']);
       expect(own.every((p) => p.roles === '{authenticated}'), t).toBe(true);

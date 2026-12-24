@@ -176,7 +176,7 @@ describe('схема: обновление с этапа 1 на этап 2 по�
         )
       ).rows[0];
     const once = await count();
-    expect(once).toMatchObject({ policies: 34, triggers: 9 });
+    expect(once).toMatchObject({ policies: 37, triggers: 9 });
     await s.applySchema();
     await s.applySchema();
     expect(await count()).toEqual(once);

@@ -15,6 +15,7 @@ import { NavBarSection } from './NavBarSection';
 import { AccountSection } from './AccountSection';
 import { AppLockSection } from './AppLockSection';
 import { BackupSection } from './BackupSection';
+import { ClaudeSection } from '@/features/claude/ClaudeSection';
 import { CurrencySection } from './CurrencySection';
 import { RatesSection } from './RatesSection';
 import { RemindersSection } from './RemindersSection';
@@ -76,6 +77,7 @@ export default function SettingsPage() {
       </Block>
 
       <Block id="data">
+        <ClaudeSection />
         <BackupSection />
       </Block>
 

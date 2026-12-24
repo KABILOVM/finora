@@ -1358,3 +1358,346 @@ begin
   end loop;
 end
 $$;
+
+
+-- Коннектор для Claude: личные ключи и функции для Edge Function claude-connector ---------------
+-- Приложение создаёт ключ само и кладёт сюда только его SHA-256. Функции api_* вызывает ТОЛЬКО service_role
+-- (сервер коннектора): они проверяют ключ, читают строки лишь его владельца, а при записи выставляют
+-- request.jwt.claim.sub на время транзакции, так что sync_guard работает без изменений.
+create table if not exists public.api_keys (
+  id           uuid        not null default gen_random_uuid() primary key,
+  user_id      uuid        not null default auth.uid() references auth.users (id) on delete cascade,
+  name         text        not null,
+  key_hash     text        not null unique,
+  scope        text        not null,
+  created_at   timestamptz not null default now(),
+  last_used_at timestamptz,
+  revoked_at   timestamptz,
+  constraint api_keys_name_len check (char_length(name) between 1 and 80),
+  constraint api_keys_hash_fmt check (key_hash ~ '^[0-9a-f]{64}$'),
+  constraint api_keys_scope check (scope in ('read', 'write'))
+);
+create index if not exists api_keys_user_idx on public.api_keys (user_id);
+alter table public.api_keys enable row level security;
+
+drop policy if exists api_keys_select_own on public.api_keys;
+create policy api_keys_select_own on public.api_keys for select to authenticated
+  using (user_id = (select auth.uid()));
+drop policy if exists api_keys_insert_own on public.api_keys;
+create policy api_keys_insert_own on public.api_keys for insert to authenticated
+  with check (user_id = (select auth.uid()));
+drop policy if exists api_keys_update_own on public.api_keys;
+create policy api_keys_update_own on public.api_keys for update to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+revoke all on table public.api_keys from public, anon, authenticated;
+grant select, insert on table public.api_keys to authenticated;
+grant update (revoked_at) on table public.api_keys to authenticated;
+
+-- Проверить ключ и вернуть его строку. Служебная: вызывается только из функций ниже.
+create or replace function private.api_auth(p_key_hash text)
+returns public.api_keys
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  k public.api_keys;
+begin
+  update public.api_keys a set last_used_at = now()
+   where a.key_hash = p_key_hash and a.revoked_at is null
+  returning a.* into k;
+  if k.id is null then
+    raise exception 'Ключ не найден или отозван' using errcode = '28000';
+  end if;
+  return k;
+end;
+$$;
+
+create or replace function private.api_factor(p_currency text)
+returns numeric language sql immutable set search_path = ''
+as $$ select case when p_currency in ('JPY', 'KRW') then 1 else 100 end::numeric $$;
+
+create or replace function private.api_base(p_user uuid)
+returns text language sql stable set search_path = ''
+as $$
+  select coalesce((select s.base_currency from public.settings s where s.user_id = p_user and s.deleted_at is null), 'TJS')
+$$;
+
+create or replace function public.api_context(p_key_hash text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  k public.api_keys := private.api_auth(p_key_hash);
+begin
+  return jsonb_build_object(
+    'base_currency', private.api_base(k.user_id),
+    'scope', k.scope,
+    'wallets', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', w.id, 'name', w.name, 'currency', w.currency, 'archived', w.archived_at is not null,
+               'balance', (w.opening_balance_minor + coalesce((
+                  select sum(case
+                           when t.kind = 'income' and t.wallet_id = w.id then t.amount_minor
+                           when t.wallet_id = w.id then -t.amount_minor
+                           else coalesce(t.to_amount_minor, t.amount_minor)
+                         end)
+                    from public.transactions t
+                   where t.user_id = k.user_id and t.deleted_at is null
+                     and (t.wallet_id = w.id or t.to_wallet_id = w.id)
+                ), 0))::numeric / private.api_factor(w.currency)
+             ) order by w.sort_order, w.name)
+        from public.wallets w where w.user_id = k.user_id and w.deleted_at is null), '[]'::jsonb),
+    'categories', coalesce((
+      select jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'kind', c.kind) order by c.kind, c.sort_order, c.name)
+        from public.categories c
+       where c.user_id = k.user_id and c.deleted_at is null and c.archived_at is null), '[]'::jsonb)
+  );
+end;
+$$;
+
+create or replace function public.api_operations(p_key_hash text, p_from date, p_to date, p_limit int, p_offset int)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  k public.api_keys := private.api_auth(p_key_hash);
+  v_total bigint;
+  v_items jsonb;
+begin
+  select count(*) into v_total from public.transactions t
+   where t.user_id = k.user_id and t.deleted_at is null
+     and (p_from is null or t.occurred_on >= p_from) and (p_to is null or t.occurred_on <= p_to);
+
+  select coalesce(jsonb_agg(x.item order by x.occurred_on desc, x.created_at desc, x.id), '[]'::jsonb) into v_items
+    from (
+      select t.id, t.occurred_on, t.created_at, jsonb_build_object(
+               'date', t.occurred_on, 'kind', t.kind,
+               'amount', t.amount_minor::numeric / private.api_factor(w.currency), 'currency', w.currency,
+               'wallet', w.name, 'to_wallet', tw.name, 'category', c.name, 'note', t.note,
+               'debt', t.debt_id is not null,
+               'adjustment', t.kind <> 'transfer' and t.debt_id is null and t.fx_source is not distinct from 'adjust'
+             ) as item
+        from public.transactions t
+        join public.wallets w on w.user_id = t.user_id and w.id = t.wallet_id
+        left join public.wallets tw on tw.user_id = t.user_id and tw.id = t.to_wallet_id
+        left join public.categories c on c.user_id = t.user_id and c.id = t.category_id
+       where t.user_id = k.user_id and t.deleted_at is null
+         and (p_from is null or t.occurred_on >= p_from) and (p_to is null or t.occurred_on <= p_to)
+       order by t.occurred_on desc, t.created_at desc, t.id
+       limit least(greatest(coalesce(p_limit, 100), 1), 200) offset greatest(coalesce(p_offset, 0), 0)
+    ) x;
+
+  return jsonb_build_object('total', v_total, 'items', v_items);
+end;
+$$;
+
+-- Итоги по тем же правилам, что summarize() в src/db/queries.ts.
+create or replace function public.api_summary(p_key_hash text, p_from date, p_to date)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  k public.api_keys := private.api_auth(p_key_hash);
+  v_base text := private.api_base(k.user_id);
+  v_result jsonb;
+begin
+  with live as (
+    select t.* from public.transactions t
+     where t.user_id = k.user_id and t.deleted_at is null
+       and (p_from is null or t.occurred_on >= p_from) and (p_to is null or t.occurred_on <= p_to)
+       and not (t.kind = 'transfer' and t.base_amount_minor = 0)
+  ), counted as (
+    select to_char(l.occurred_on, 'YYYY-MM') as month,
+           case when l.kind = 'income' then l.base_amount_minor else 0 end as income,
+           case when l.kind = 'income' then 0 else l.base_amount_minor end as expense,
+           case when l.kind = 'transfer' then 'Комиссии переводов' else coalesce(c.name, 'Без категории') end as category
+      from live l
+      left join public.categories c on c.user_id = l.user_id and c.id = l.category_id
+     where l.base_currency = v_base
+       and (l.kind = 'transfer' or (l.debt_id is null and l.fx_source is distinct from 'adjust'))
+  ), f as (select private.api_factor(v_base) as k)
+  select jsonb_build_object(
+    'base_currency', v_base,
+    'income', coalesce((select sum(income) from counted), 0) / f.k,
+    'expense', coalesce((select sum(expense) from counted), 0) / f.k,
+    'excluded', (select count(*) from live where base_currency <> v_base),
+    'by_category', coalesce((
+      select jsonb_agg(jsonb_build_object('category', g.category, 'expense', g.total / f.k) order by g.total desc, g.category)
+        from (select category, sum(expense) as total from counted group by category having sum(expense) > 0) g), '[]'::jsonb),
+    'by_month', coalesce((
+      select jsonb_agg(jsonb_build_object('month', m.month, 'income', m.income / f.k, 'expense', m.expense / f.k) order by m.month)
+        from (select month, sum(income) as income, sum(expense) as expense from counted group by month) m), '[]'::jsonb)
+  ) into v_result from f;
+  return v_result;
+end;
+$$;
+
+-- Добавить операции (всё или ничего). id выводится из (пользователь, request_id): повтор запроса не задваивает.
+create or replace function public.api_add(p_key_hash text, p_ops jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  k public.api_keys := private.api_auth(p_key_hash);
+  v_base text;
+  v_op jsonb;
+  v_results jsonb := '[]'::jsonb;
+  v_request text;
+  v_kind text;
+  v_hex text;
+  v_id uuid;
+  v_wallet public.wallets;
+  v_to public.wallets;
+  v_category uuid;
+  v_amount numeric;
+  v_to_amount numeric;
+  v_base_amount numeric;
+  v_date date;
+  v_note text;
+  v_table public.exchange_rates;
+  v_rate numeric;
+
+begin
+  if k.scope <> 'write' then
+    raise exception 'Этот ключ даёт доступ только для чтения' using errcode = '22023';
+  end if;
+  if p_ops is null or jsonb_typeof(p_ops) <> 'array' or jsonb_array_length(p_ops) not between 1 and 50 then
+    raise exception 'Нужен список от 1 до 50 операций' using errcode = '22023';
+  end if;
+  perform set_config('request.jwt.claim.sub', k.user_id::text, true);
+  v_base := private.api_base(k.user_id);
+
+  for v_op in select * from jsonb_array_elements(p_ops) loop
+    v_request := v_op ->> 'request_id';
+    if v_request is null or char_length(v_request) not between 1 and 100 then
+      raise exception 'Нужен request_id (от 1 до 100 символов)' using errcode = '22023';
+    end if;
+    -- UUID в форме версии 5 из md5: приложению нужен обычный UUID
+    v_hex := md5(k.user_id::text || ':' || v_request);
+    v_id := (substr(v_hex, 1, 12) || '5' || substr(v_hex, 14, 3) || '8' || substr(v_hex, 18, 15))::uuid;
+    if exists (select 1 from public.transactions t where t.id = v_id and t.user_id = k.user_id) then
+      v_results := v_results || jsonb_build_object('request_id', v_request, 'id', v_id, 'created', false);
+      continue;
+    end if;
+
+    v_kind := v_op ->> 'kind';
+    if v_kind is null or v_kind not in ('expense', 'income', 'transfer') then
+      raise exception 'kind должен быть expense, income или transfer' using errcode = '22023';
+    end if;
+
+    select w.* into v_wallet from public.wallets w
+     where w.user_id = k.user_id and w.deleted_at is null and w.archived_at is null
+       and lower(w.name) = lower(v_op ->> 'wallet')
+     order by w.sort_order limit 1;
+    if v_wallet.id is null then
+      raise exception 'Кошелёк «%» не найден. Есть: %', v_op ->> 'wallet',
+        (select string_agg(w.name, ', ') from public.wallets w where w.user_id = k.user_id and w.deleted_at is null and w.archived_at is null)
+        using errcode = '22023';
+    end if;
+
+    if jsonb_typeof(v_op -> 'amount') is distinct from 'number' then
+      raise exception 'Сумма должна быть числом' using errcode = '22023';
+    end if;
+    v_amount := (v_op ->> 'amount')::numeric * private.api_factor(v_wallet.currency);
+    if v_amount <> trunc(v_amount) or v_amount not between 1 and 1000000000000000 then
+      raise exception 'Недопустимая сумма: %', v_op ->> 'amount' using errcode = '22023';
+    end if;
+
+    begin
+      v_date := (v_op ->> 'date')::date;
+    exception when others then
+      v_date := null;
+    end;
+    if v_date is null or (v_op ->> 'date') !~ '^\d{4}-\d{2}-\d{2}$' or v_date not between date '2000-01-01' and date '2100-01-01' then
+      raise exception 'Дата должна быть в виде ГГГГ-ММ-ДД' using errcode = '22023';
+    end if;
+
+    v_note := coalesce(v_op ->> 'note', '');
+    if char_length(v_note) > 500 then
+      raise exception 'Заметка длиннее 500 символов' using errcode = '22023';
+    end if;
+
+    v_to := null;
+    v_to_amount := null;
+    v_category := null;
+    v_rate := null;
+    v_table := null;
+
+    if v_kind = 'transfer' then
+      select w.* into v_to from public.wallets w
+       where w.user_id = k.user_id and w.deleted_at is null and w.archived_at is null
+         and lower(w.name) = lower(v_op ->> 'to_wallet') and w.id <> v_wallet.id
+       order by w.sort_order limit 1;
+      if v_to.id is null then
+        raise exception 'Кошелёк зачисления «%» не найден или совпадает с кошельком списания', v_op ->> 'to_wallet' using errcode = '22023';
+      end if;
+      if v_to.currency = v_wallet.currency then
+        v_to_amount := v_amount;
+      else
+        if jsonb_typeof(v_op -> 'to_amount') is distinct from 'number' then
+          raise exception 'Для перевода между валютами нужна сумма зачисления to_amount' using errcode = '22023';
+        end if;
+        v_to_amount := (v_op ->> 'to_amount')::numeric * private.api_factor(v_to.currency);
+        if v_to_amount <> trunc(v_to_amount) or v_to_amount not between 1 and 1000000000000000 then
+          raise exception 'Недопустимая сумма зачисления' using errcode = '22023';
+        end if;
+      end if;
+      v_base_amount := 0; -- комиссии нет
+    else
+      if coalesce(v_op ->> 'category', '') <> '' then
+        select c.id into v_category from public.categories c
+         where c.user_id = k.user_id and c.deleted_at is null and c.archived_at is null and c.kind = v_kind
+           and lower(c.name) = lower(v_op ->> 'category')
+         order by c.sort_order limit 1;
+        if v_category is null then
+          raise exception 'Нет категории «%» для этого вида операции. Есть: %', v_op ->> 'category',
+            (select string_agg(c.name, ', ') from public.categories c
+              where c.user_id = k.user_id and c.deleted_at is null and c.archived_at is null and c.kind = v_kind)
+            using errcode = '22023';
+        end if;
+      end if;
+      if v_wallet.currency = v_base then
+        v_base_amount := v_amount;
+      else
+        select e.* into v_table from public.exchange_rates e
+         where e.per_unit ? v_wallet.currency and e.per_unit ? v_base and e.as_of <= v_date + 1
+         order by e.as_of desc, e.fetched_at desc limit 1;
+        if v_table.as_of is null then
+          raise exception 'Нет курса % → %: добавьте операцию в приложении', v_wallet.currency, v_base using errcode = '22023';
+        end if;
+        v_rate := round((v_table.per_unit ->> v_wallet.currency)::numeric / (v_table.per_unit ->> v_base)::numeric, 10);
+        v_base_amount := round(v_amount * v_rate * private.api_factor(v_base) / private.api_factor(v_wallet.currency));
+      end if;
+    end if;
+
+    insert into public.transactions (
+      id, created_at, client_updated_at, device_id, deleted_at, kind, wallet_id, to_wallet_id,
+      amount_minor, to_amount_minor, category_id, occurred_on, note, base_currency, base_amount_minor,
+      fx_rate, fx_source, user_id
+    ) values (
+      v_id, now(), now(), 'claude', null, v_kind, v_wallet.id, v_to.id,
+      v_amount, v_to_amount, v_category, v_date, v_note, v_base, v_base_amount,
+      v_rate, case when v_rate is null then null else 'server' end, k.user_id
+    );
+    v_results := v_results || jsonb_build_object('request_id', v_request, 'id', v_id, 'created', true);
+  end loop;
+
+  return jsonb_build_object('results', v_results);
+end;
+$$;
+
+revoke all on function private.api_auth(text), private.api_factor(text), private.api_base(uuid) from public, anon, authenticated;
+revoke all on function public.api_context(text), public.api_operations(text, date, date, int, int),
+  public.api_summary(text, date, date), public.api_add(text, jsonb) from public, anon, authenticated;
+grant execute on function public.api_context(text), public.api_operations(text, date, date, int, int),
+  public.api_summary(text, date, date), public.api_add(text, jsonb) to service_role;
