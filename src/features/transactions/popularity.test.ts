@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Store } from '@/db';
 import { basics, makeStore } from '../../../tests/db/helpers';
-import { emptyPopularity, loadPopularity, rankByPopularity, rankCategories, rankWallets } from './popularity';
+import { emptyPopularity, loadPopularity, QUICK_COUNT, quickCategories, rankByPopularity, rankCategories, rankWallets } from './popularity';
 
 const TODAY = '2026-10-11';
 /** 365 дней назад от 2026-10-11 */
@@ -114,5 +114,21 @@ describe('popularity: подсчёт', () => {
   it('rankByPopularity устойчива', () => {
     const items = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }];
     expect(rankByPopularity(items, new Map([['c', 2], ['b', 1], ['d', 1]])).map((x) => x.id)).toEqual(['c', 'b', 'd', 'a']);
+  });
+});
+
+describe('quickCategories: полоска над суммой', () => {
+  const o = (value: string, parent?: string) => ({ value, ...(parent ? { parent } : {}) });
+  const ids = (list: { value: string }[]) => list.map((x) => x.value);
+
+  it('вносившиеся — по частоте, вперемешку с подкатегориями; дальше остальные верхние', () => {
+    const options = [o('home'), o('water', 'home'), o('light', 'home'), o('food'), o('fun')];
+    const counts = new Map([['water', 5], ['food', 9]]);
+    expect(ids(quickCategories(options, counts))).toEqual(['food', 'water', 'home', 'fun']);
+  });
+
+  it('не больше QUICK_COUNT', () => {
+    const many = Array.from({ length: 20 }, (_, i) => o(`c${i}`));
+    expect(quickCategories(many, new Map())).toHaveLength(QUICK_COUNT);
   });
 });

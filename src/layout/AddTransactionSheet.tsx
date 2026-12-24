@@ -21,6 +21,7 @@ import { useActiveTrip } from '@/features/trips/activeTrip';
 import { withTag } from '@/features/trips/trips';
 import { useTripRateLookup } from '@/features/trips/useTripMoney';
 import { useRates } from '@/rates/hooks';
+import { cn } from '@/lib/cn';
 import { addDays, isValidIsoDate, todayLocal } from '@/lib/dates';
 import { EmptyState } from '@/components/EmptyState';
 import { Sheet } from '@/components/Sheet';
@@ -40,7 +41,7 @@ import { formFromPrefill, prefillOfForm } from '@/features/transactions/prefill'
 import { emptyForm, futureDateNotice, GENERIC_SAVE_ERROR, isFormDirty, MIN_DATE, NO_FEE, pickDefaultWallet, resolveDate, ruDate } from '@/features/transactions/txForm';
 import type { CategoryState } from '@/features/transactions/ContextRow';
 import { useKnownTags } from '@/features/transactions/knownTags';
-import { rankCategories, rankWallets, usePopularity, type Popularity } from '@/features/transactions/popularity';
+import { quickCategories, rankCategories, rankWallets, usePopularity, type Popularity } from '@/features/transactions/popularity';
 import { TxFormFields } from '@/features/transactions/TxFormFields';
 import { buildCategoryOptions } from '@/features/categories/categoryTree';
 import { useCloseDuplicateEntry } from '@/features/transactions/useCloseDuplicateEntry';
@@ -52,6 +53,12 @@ export interface AddTransactionSheetProps {
 }
 
 const TITLE = 'Новая операция';
+/**
+ * Чтобы цифры и полоска категорий помещались без прокрутки, окно может быть чуть выше обычного, а на невысоком экране —
+ * почти во весь экран и с меньшими отступами.
+ */
+const ROOMY_SHEET =
+  '!max-h-[96%] [@media(max-height:790px)]:!max-h-[98%] [@media(max-height:790px)]:[&>.overflow-y-auto]:py-2';
 /** Второе «Сохранить» раньше этого срока — дрожание пальца или двойной тап, а не решение обойтись без категории. */
 const NUDGE_GRACE_MS = 350;
 
@@ -235,6 +242,8 @@ function AddForm({ onClose, wallets, categories, settings, stats, pop, onSaved }
     if (kind === 'transfer') return [];
     return buildCategoryOptions(rankCategories(categories, kind, pop));
   }, [categories, kind, pop]);
+  // Полоска над суммой: частые категории на одно нажатие
+  const quick = useMemo(() => (kind === 'transfer' ? [] : quickCategories(categoryOptions, pop.categories[kind])), [categoryOptions, kind, pop]);
   const walletsRanked = useMemo(() => rankWallets(wallets, pop), [wallets, pop]);
 
   // «Похожие записи» под полем заметки: по набранным буквам ищем, что вносилось с такой заметкой
@@ -486,7 +495,7 @@ function AddForm({ onClose, wallets, categories, settings, stats, pop, onSaved }
       dismissible={saving === null}
       title={TITLE}
       // верх окна слегка подсвечен цветом вида операции: расход, доход или перевод видны ещё до цифр (см. .tx-sheet в look.css)
-      className={`tx-sheet tx-${c.form.kind}`}
+      className={cn('tx-sheet', `tx-${c.form.kind}`, ROOMY_SHEET)}
       headerAction={<DateChip c={c} />}
       footer={
         <div className="flex flex-col gap-2">
@@ -521,6 +530,7 @@ function AddForm({ onClose, wallets, categories, settings, stats, pop, onSaved }
           c={c}
           wallets={walletsRanked}
           categories={categoryOptions}
+          quickCategories={quick}
           categoryState={categoryState}
           onCategorySkip={() => setCategoryState('skipped')}
           onSubmit={(more) => void save(more)}

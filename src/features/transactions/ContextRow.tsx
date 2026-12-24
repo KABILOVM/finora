@@ -8,6 +8,7 @@ import type { LocalRow, Minor, UUID, Wallet } from '@/domain/types';
 import { cn } from '@/lib/cn';
 import { CategoryGrid } from './CategoryGrid';
 import { FieldGroup } from './FieldGroup';
+import { QuickCategories } from './QuickCategories';
 import type { TxFormController } from './useTxFormController';
 
 /** Подпись чипа кошелька. Если кошельки в разных валютах — с кодом валюты, чтобы не перепутать «Карта» и «Карта». */
@@ -53,7 +54,7 @@ function Tile({
       aria-expanded={open}
       onClick={onClick}
       className={cn(
-        'flex min-h-[60px] min-w-0 items-center gap-2.5 rounded-2xl border px-3 text-left transition-colors',
+        'flex min-h-[60px] min-w-0 items-center gap-2.5 rounded-2xl border px-3 text-left transition-colors [@media(max-height:790px)]:min-h-[52px]',
         invalid ? 'border-danger bg-danger/5' : open ? 'border-brand bg-brand/10' : 'border-border bg-surface active:bg-surface-2',
       )}
     >
@@ -82,6 +83,8 @@ export interface ContextRowProps {
   wallets: readonly LocalRow<Wallet>[];
   /** Категории вида операции, самые частые первыми; у перевода их нет. */
   categories: readonly ChipOption[];
+  /** Только «Новая операция»: частые категории полоской под плитками; нет — полоски нет. */
+  quickCategories?: readonly ChipOption[];
   /** Только в «Новой операции»: см. CategoryState. В правке не задаётся (там «Без категории» — просто пустое значение). */
   categoryState?: CategoryState;
   /** «Без категории» выбрано явно. */
@@ -110,7 +113,7 @@ function balanceHint(wallet: LocalRow<Wallet> | undefined, balances: ReadonlyMap
  * Две плитки «куда пойдут деньги»: категория и счёт (у перевода — «Откуда» и «Куда»). Подставляются сами, видны над клавиатурой;
  * нажатие открывает список поверх формы. Дата — в шапке окна (DateChip).
  */
-export function ContextRow({ c, wallets, categories, categoryState, onCategorySkip, onPicked, onSaveTemplate, balances }: ContextRowProps) {
+export function ContextRow({ c, wallets, categories, quickCategories, categoryState, onCategorySkip, onPicked, onSaveTemplate, balances }: ContextRowProps) {
   const { form, errors } = c;
   const [panel, setPanel] = useState<Panel>(null);
   const isTransfer = form.kind === 'transfer';
@@ -145,131 +148,144 @@ export function ContextRow({ c, wallets, categories, categoryState, onCategorySk
   const toHint = balanceHint(toWallet, shownBalances, toDelta !== null && toDelta > 0 ? toDelta : null);
 
   return (
-    <div ref={boxRef} className="relative flex flex-col gap-2">
-      <div className="grid grid-cols-2 gap-2">
-        {isTransfer ? (
-          <>
-            <Tile
-              caption="Откуда"
-              hint={walletHint?.text}
-              hintTone={walletHint?.danger ? 'danger' : undefined}
-              icon={wallet?.icon ?? '👛'}
-              color={wallet?.color}
-              label={walletName}
-              ariaLabel={`Откуда: ${walletName}`}
-              open={show === 'wallet'}
-              invalid={!!errors.wallet}
-              onClick={() => toggle('wallet')}
-            />
-            <Tile
-              caption="Куда"
-              hint={toHint?.text}
-              icon={toWallet?.icon ?? '👛'}
-              color={toWallet?.color}
-              label={label(form.toWalletId) ?? 'не выбран'}
-              ariaLabel={`Куда: ${label(form.toWalletId) ?? 'не выбран'}`}
-              open={show === 'toWallet'}
-              invalid={!!errors.toWallet}
-              onClick={() => toggle('toWallet')}
-            />
-          </>
-        ) : (
-          <>
-            <Tile
-              caption="Категория"
-              icon={category?.icon ?? '🏷️'}
-              color={category?.color}
-              label={category?.label ?? (noCategory ? 'Без категории' : 'Выбрать')}
-              ariaLabel={`Категория: ${category?.label ?? (noCategory ? 'без категории' : 'не выбрана')}`}
-              open={show === 'category'}
-              invalid={!!errors.category}
-              onClick={() => toggle('category')}
-            />
-            <Tile
-              caption="Счёт"
-              hint={walletHint?.text}
-              hintTone={walletHint?.danger ? 'danger' : undefined}
-              icon={wallet?.icon ?? '👛'}
-              color={wallet?.color}
-              label={walletName}
-              ariaLabel={`Кошелёк: ${walletName}`}
-              open={show === 'wallet'}
-              invalid={!!errors.wallet}
-              onClick={() => toggle('wallet')}
-            />
-          </>
+    <>
+      <div ref={boxRef} className="relative flex flex-col gap-2">
+        <div className="grid grid-cols-2 gap-2">
+          {isTransfer ? (
+            <>
+              <Tile
+                caption="Откуда"
+                hint={walletHint?.text}
+                hintTone={walletHint?.danger ? 'danger' : undefined}
+                icon={wallet?.icon ?? '👛'}
+                color={wallet?.color}
+                label={walletName}
+                ariaLabel={`Откуда: ${walletName}`}
+                open={show === 'wallet'}
+                invalid={!!errors.wallet}
+                onClick={() => toggle('wallet')}
+              />
+              <Tile
+                caption="Куда"
+                hint={toHint?.text}
+                icon={toWallet?.icon ?? '👛'}
+                color={toWallet?.color}
+                label={label(form.toWalletId) ?? 'не выбран'}
+                ariaLabel={`Куда: ${label(form.toWalletId) ?? 'не выбран'}`}
+                open={show === 'toWallet'}
+                invalid={!!errors.toWallet}
+                onClick={() => toggle('toWallet')}
+              />
+            </>
+          ) : (
+            <>
+              <Tile
+                caption="Категория"
+                icon={category?.icon ?? '🏷️'}
+                color={category?.color}
+                label={category?.label ?? (noCategory ? 'Без категории' : 'Выбрать')}
+                ariaLabel={`Категория: ${category?.label ?? (noCategory ? 'без категории' : 'не выбрана')}`}
+                open={show === 'category'}
+                invalid={!!errors.category}
+                onClick={() => toggle('category')}
+              />
+              <Tile
+                caption="Счёт"
+                hint={walletHint?.text}
+                hintTone={walletHint?.danger ? 'danger' : undefined}
+                icon={wallet?.icon ?? '👛'}
+                color={wallet?.color}
+                label={walletName}
+                ariaLabel={`Кошелёк: ${walletName}`}
+                open={show === 'wallet'}
+                invalid={!!errors.wallet}
+                onClick={() => toggle('wallet')}
+              />
+            </>
+          )}
+        </div>
+
+        {noTarget && (
+          <p className="text-sm font-medium text-warning">Для перевода нужен второй кошелёк. Создайте его на экране «Кошельки».</p>
+        )}
+
+        {isTransfer && errors.toWallet && show !== 'toWallet' && (
+          <p role="alert" className="text-sm font-medium text-danger">
+            {errors.toWallet}
+          </p>
+        )}
+
+        {/* Списки открываются поверх формы, а не раздвигают её: окно не прыгает */}
+        {show !== null && (
+          <Floating>
+            {show === 'wallet' && (
+              <FieldGroup label={isTransfer ? 'Откуда' : 'Кошелёк'} error={errors.wallet} hideLabel>
+                <ChipPicker
+                  ariaLabel={isTransfer ? 'Откуда' : 'Кошелёк'}
+                  options={options}
+                  value={form.walletId}
+                  onChange={(id) => {
+                    c.setWallet(id);
+                    setPanel(null);
+                    onPicked?.();
+                  }}
+                />
+              </FieldGroup>
+            )}
+            {show === 'toWallet' && (
+              <FieldGroup label="Куда" error={errors.toWallet} hideLabel>
+                <ChipPicker
+                  ariaLabel="Куда"
+                  options={toOptions}
+                  value={form.toWalletId}
+                  onChange={(id) => {
+                    c.setToWallet(id);
+                    setPanel(null);
+                    onPicked?.();
+                  }}
+                />
+              </FieldGroup>
+            )}
+            {show === 'category' && (
+              <CategoryGrid
+                options={categories}
+                kind={form.kind === 'income' ? 'income' : 'expense'}
+                value={form.categoryId}
+                onPick={(id) => {
+                  c.set({ categoryId: id });
+                  setPanel(null);
+                  onPicked?.();
+                }}
+                onSkip={() => {
+                  c.set({ categoryId: null });
+                  onCategorySkip?.();
+                  setPanel(null);
+                  onPicked?.();
+                }}
+                hint={errors.category ?? (categoryState === 'nudged' && form.categoryId === null ? CATEGORY_NUDGE : null)}
+                onSaveTemplate={
+                  onSaveTemplate &&
+                  (() => {
+                    setPanel(null);
+                    onSaveTemplate();
+                  })
+                }
+              />
+            )}
+          </Floating>
         )}
       </div>
-
-      {noTarget && (
-        <p className="text-sm font-medium text-warning">Для перевода нужен второй кошелёк. Создайте его на экране «Кошельки».</p>
+      {!isTransfer && quickCategories && (
+        <QuickCategories
+          options={quickCategories}
+          value={form.categoryId}
+          hidden={show !== null}
+          onChange={(id) => {
+            c.set({ categoryId: id });
+            onPicked?.();
+          }}
+        />
       )}
-
-      {isTransfer && errors.toWallet && show !== 'toWallet' && (
-        <p role="alert" className="text-sm font-medium text-danger">
-          {errors.toWallet}
-        </p>
-      )}
-
-      {/* Списки открываются поверх формы, а не раздвигают её: окно не прыгает */}
-      {show !== null && (
-        <Floating>
-          {show === 'wallet' && (
-            <FieldGroup label={isTransfer ? 'Откуда' : 'Кошелёк'} error={errors.wallet} hideLabel>
-              <ChipPicker
-                ariaLabel={isTransfer ? 'Откуда' : 'Кошелёк'}
-                options={options}
-                value={form.walletId}
-                onChange={(id) => {
-                  c.setWallet(id);
-                  setPanel(null);
-                  onPicked?.();
-                }}
-              />
-            </FieldGroup>
-          )}
-          {show === 'toWallet' && (
-            <FieldGroup label="Куда" error={errors.toWallet} hideLabel>
-              <ChipPicker
-                ariaLabel="Куда"
-                options={toOptions}
-                value={form.toWalletId}
-                onChange={(id) => {
-                  c.setToWallet(id);
-                  setPanel(null);
-                  onPicked?.();
-                }}
-              />
-            </FieldGroup>
-          )}
-          {show === 'category' && (
-            <CategoryGrid
-              options={categories}
-              kind={form.kind === 'income' ? 'income' : 'expense'}
-              value={form.categoryId}
-              onPick={(id) => {
-                c.set({ categoryId: id });
-                setPanel(null);
-                onPicked?.();
-              }}
-              onSkip={() => {
-                c.set({ categoryId: null });
-                onCategorySkip?.();
-                setPanel(null);
-                onPicked?.();
-              }}
-              hint={errors.category ?? (categoryState === 'nudged' && form.categoryId === null ? CATEGORY_NUDGE : null)}
-              onSaveTemplate={
-                onSaveTemplate &&
-                (() => {
-                  setPanel(null);
-                  onSaveTemplate();
-                })
-              }
-            />
-          )}
-        </Floating>
-      )}
-    </div>
+    </>
   );
 }

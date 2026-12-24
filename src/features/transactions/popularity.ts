@@ -102,6 +102,25 @@ export function rankCategories<T extends LocalRow<Category>>(
   );
 }
 
+/** Сколько категорий в полоске «Новой операции». */
+export const QUICK_COUNT = 8;
+
+/**
+ * Категории для полоски над суммой: сначала те, что вносились за POPULAR_DAYS дней, строго по частоте (подкатегория — наравне с верхними),
+ * а если их меньше QUICK_COUNT — остальные верхние в порядке списка.
+ */
+export function quickCategories<T extends { value: string; parent?: string }>(
+  options: readonly T[],
+  counts: ReadonlyMap<string, number>,
+): T[] {
+  const count = (o: T) => counts.get(o.value) ?? 0;
+  const used = options
+    .filter((o) => count(o) > 0)
+    .sort((a, b) => count(b) - count(a));
+  const rest = options.filter((o) => count(o) === 0 && o.parent === undefined);
+  return [...used, ...rest].slice(0, QUICK_COUNT);
+}
+
 /** Кошельки: самый используемый первым, при равенстве — прежний порядок входного списка. */
 export function rankWallets<T extends Pick<LocalRow<Wallet>, "id">>(
   wallets: readonly T[],
