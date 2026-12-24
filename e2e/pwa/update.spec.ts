@@ -70,6 +70,26 @@ async function openA(ctx: BrowserContext): Promise<Page> {
   return page;
 }
 
+/**
+ * Закрыть последнюю вкладку и дождаться, пока ждавшая версия B сменит A.
+ * Ждать нужно из-за гонки в самом Chromium: если открыть приложение в первые ~0,15 с после закрытия, запрос страницы иногда
+ * достаётся воркеру A, который как раз останавливают, и остаётся без ответа (вкладка висит, вторая открывается нормально).
+ * Это бывает и на пустой странице с воркером в пару строк, без кода приложения; рукой так быстро не открыть.
+ */
+async function closeLastTabAndWaitForB(ctx: BrowserContext, page: Page): Promise<void> {
+  const watcher = await ctx.newPage(); // пустая вкладка: воркеру приложения она не клиент
+  const cdp = await ctx.newCDPSession(watcher);
+  const status = new Map<string, string>();
+  cdp.on('ServiceWorker.workerVersionUpdated', (e) => e.versions.forEach((v) => status.set(v.versionId, v.status)));
+  await cdp.send('ServiceWorker.enable');
+  const waiting = () => [...status].find(([, st]) => st === 'installed')?.[0];
+  await expect.poll(waiting, 'версия B скачана и ждёт').toBeDefined();
+  const b = waiting()!;
+  await page.close();
+  await expect.poll(() => status.get(b), { message: 'вкладок нет — B сменяет A сама', timeout: 15_000 }).toBe('activated');
+  await watcher.close();
+}
+
 test('сборки A и B действительно разные (и в бандле, и в ленивом чанке)', () => {
   const a = precacheUrls(dirA).filter((u) => /^assets\/(index|WalletsPage)-/.test(u));
   const b = precacheUrls(dirB).filter((u) => /^assets\/(index|WalletsPage)-/.test(u));
@@ -170,18 +190,15 @@ test('Закрыли ВСЕ вкладки и открыли заново: ср�
   srv.setRoot(dirB);
   await checkUpdate(page);
   await expect(prompt(page)).toBeVisible({ timeout: 15_000 });
-  await page.close();
+  await closeLastTabAndWaitForB(ctx, page);
   const p2 = await ctx.newPage();
   await skipOnboardingInAdvance(p2);
   const errors: string[] = [];
   p2.on('pageerror', (e) => errors.push(e.message));
   await p2.goto(srv.url);
-  await navLabel(p2).waitFor();
-  // воркер B может сменить A не сразу (ждёт, пока закроются клиенты): допускается ровно одна из двух согласованных версий
-  const label = await navLabel(p2).textContent();
+  await expect(navLabel(p2)).toHaveText('Ещё B');
   await openWallets(p2);
-  const heading = label === 'Ещё B' ? 'Кошельки B' : 'Кошельки A';
-  await expect(p2.getByRole('heading', { name: heading })).toBeVisible();
+  await expect(p2.getByRole('heading', { name: 'Кошельки B' })).toBeVisible();
   await p2.goto(`${srv.url}#/transactions`);
   await expect(p2.getByText('−12 с.').first()).toBeVisible();
   expect(errors).toEqual([]);
