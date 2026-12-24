@@ -4786,8 +4786,9 @@ html[data-skin] .skin-hero {
     outline-offset: 2px;
   }
 
-  /* Строки списка лежат в карточках с overflow-hidden: рамка фокуса снаружи обрезалась бы, поэтому внутри таких карточек она рисуется внутрь. */
-  .overflow-hidden :focus-visible {
+  /* Строки списка лежат в карточках с overflow-hidden, месяцы — в прокручиваемой ленте: рамка фокуса снаружи обрезалась бы, поэтому она рисуется внутрь. */
+  .overflow-hidden :focus-visible,
+  .month-strip :focus-visible {
     outline-offset: -2px;
   }
 

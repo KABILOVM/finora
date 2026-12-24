@@ -36,6 +36,28 @@ export function monthlySeries(txs: readonly Tx[], endMonth: string, count: numbe
 }
 
 /**
+ * Лента месяцев для листания: от месяца самой ранней операции до текущего `currentMonth`, но не меньше `minCount` месяцев.
+ * От выбранного месяца не зависит (более поздние месяцы не пропадают); только если он раньше первой операции, лента начинается с него.
+ * Операции раскладываются по месяцам один раз: у истории в несколько лет ленту считают при каждом переключении.
+ */
+export function monthStrip(txs: readonly Tx[], currentMonth: string, selectedMonth: string, minCount: number, base: CurrencyCode): MonthPoint[] {
+  let start = shiftMonth(currentMonth, -(minCount - 1));
+  if (selectedMonth < start) start = selectedMonth;
+  const byMonth = new Map<string, Tx[]>();
+  for (const t of txs) {
+    if (t.deletedAt !== null) continue;
+    const month = t.occurredOn.slice(0, 7);
+    if (month < start) start = month;
+    const list = byMonth.get(month);
+    if (list) list.push(t);
+    else byMonth.set(month, [t]);
+  }
+  const out: MonthPoint[] = [];
+  for (let month = start; month <= currentMonth; month = shiftMonth(month, 1)) out.push(...monthlySeries(byMonth.get(month) ?? [], month, 1, base));
+  return out;
+}
+
+/**
  * Сколько дней прошлого месяца сравнивать с идущим: тех же, что уже прошли в этом (сегодняшний включён). null — сравниваем целиком:
  * месяц уже закончился, или прошло столько же дней, сколько в прошлом месяце (31 октября против 30 сентября).
  * Иначе в начале месяца неполный текущий месяц сравнивался бы с полным прошлым («на 85% меньше» только потому, что месяц начался).

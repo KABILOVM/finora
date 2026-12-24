@@ -13,6 +13,7 @@ import {
 } from '@/domain/pace';
 import type { CurrencyCode, IsoDate, Minor, UUID } from '@/domain/types';
 import { shiftMonth } from '@/features/transactions/txFilters';
+import { monthKey } from '@/lib/dates';
 import { findAnomalies, type Anomalies } from './anomalies';
 import { spendByNote, spendByTag, spendByWallet, spendTotal, type SpendGroup } from './spendGroups';
 import { effectiveCategory, filterSpendRows, inCategoryFilter } from './categoryFilter';
@@ -20,7 +21,7 @@ import {
   categoryDeltas,
   compareThroughDay,
   isCompareReady,
-  monthlySeries,
+  monthStrip,
   summarizeThroughDay,
   topExpenses,
   weekdayProfile,
@@ -30,7 +31,7 @@ import {
   type WeekdayPoint,
 } from './analytics';
 
-/** Сколько месяцев показывает график «по месяцам» (выбранный и пять предыдущих). */
+/** Сколько месяцев берут расчёты выбранного месяца (он и пять предыдущих); столько же, не меньше, и в ленте «по месяцам». */
 export const SERIES_MONTHS = 6;
 
 /** Прогноз расходов на конец идущего месяца. */
@@ -65,6 +66,7 @@ export interface WhereMoneyGoes {
 export interface AnalyticsData {
   base: CurrencyCode;
   month: string;
+  /** Лента «по месяцам»: от первой операции до текущего месяца, какой бы месяц ни был выбран. */
   series: MonthPoint[];
   current: MonthSummary;
   /** Прошлый месяц целиком (для прогноза «Темп»). */
@@ -106,29 +108,35 @@ export interface AnalyticsData {
 export type AnalyticsState = AnalyticsData | { overflow: true } | null | undefined;
 
 /**
- * Всё для экрана «Аналитика» одним чтением базы (по индексу даты, только нужные месяцы), дальше — чистые расчёты (analytics.ts).
+ * Всё для экрана «Аналитика» одним чтением базы (по индексу даты, до конца текущего месяца), дальше — чистые расчёты (analytics.ts).
+ * Месяц в чтение не входит: при листании ничего не перечитывается, и новый месяц виден сразу, без нулей на миг.
  * Основная валюта читается вместе с операциями: на кадр после её смены суммы не подпишутся старой валютой.
  */
 export function useAnalyticsData(month: string, today: IsoDate, categoryFilter: string | null = null): AnalyticsState {
   const store = useStore();
+  const currentMonth = monthKey(today);
+  const lastMonth = month > currentMonth ? month : currentMonth;
   const loaded = useLiveQuery(async () => {
     const settings = await store.settings.get();
     if (!settings) return null;
     const [rows, budgets, categoryRows, walletRows] = await Promise.all([
       store.db.transactions
         .where('occurredOn')
-        .between(`${shiftMonth(month, -(SERIES_MONTHS - 1))}-01`, `${month}-31`, true, true)
+        .belowOrEqual(`${lastMonth}-31`)
         .toArray(),
       store.db.budgets.toArray(),
       store.db.categories.toArray(),
       store.db.wallets.toArray(),
     ]);
-    return { base: settings.baseCurrency, rows, budgets, categoryRows, walletRows };
-  }, [store, month]);
+    return { base: settings.baseCurrency, allRows: rows, budgets, categoryRows, walletRows };
+  }, [store, lastMonth]);
 
   return useMemo((): AnalyticsState => {
     if (loaded === undefined || loaded === null) return loaded;
-    const { base, rows, budgets, categoryRows, walletRows } = loaded;
+    const { base, allRows, budgets, categoryRows, walletRows } = loaded;
+    const from = `${shiftMonth(month, -(SERIES_MONTHS - 1))}-01`;
+    const to = `${month}-31`;
+    const rows = allRows.filter((t) => t.occurredOn >= from && t.occurredOn <= to);
     const walletIndex = new Map(walletRows.map((w) => [w.id, { name: w.name, icon: w.icon, color: w.color }] as const));
     const parentOf = new Map(categoryRows.map((c) => [c.id, c.parentId] as const));
     const filterId = effectiveCategory(categoryFilter, new Set(categoryRows.map((c) => c.id)));
@@ -170,7 +178,7 @@ export function useAnalyticsData(month: string, today: IsoDate, categoryFilter: 
       return {
         base,
         month,
-        series: monthlySeries(rows, month, SERIES_MONTHS, base),
+        series: monthStrip(allRows, lastMonth, month, SERIES_MONTHS, base),
         current,
         previous,
         through,
@@ -204,5 +212,5 @@ export function useAnalyticsData(month: string, today: IsoDate, categoryFilter: 
       if (e instanceof RangeError) return { overflow: true };
       throw e;
     }
-  }, [loaded, month, today, categoryFilter]);
+  }, [loaded, lastMonth, month, today, categoryFilter]);
 }

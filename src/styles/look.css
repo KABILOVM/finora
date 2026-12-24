@@ -1315,6 +1315,16 @@ html[data-skin] .hero-amount {
   animation: chart-rise calc(700ms * var(--t)) var(--ease-ui) both;
   animation-delay: calc(var(--i, 0) * 45ms + 120ms);
 }
+/* Лента месяцев («Аналитика»): столбики плавно подстраиваются под высоту соседей, а край тает, если дальше есть месяцы. */
+.month-strip {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-l, 0px), #000 calc(100% - var(--fade-r, 0px)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade-l, 0px), #000 calc(100% - var(--fade-r, 0px)), transparent);
+}
+.month-strip .chart-bar {
+  transition:
+    y calc(220ms * var(--t)) var(--ease-ui),
+    height calc(220ms * var(--t)) var(--ease-ui);
+}
 @keyframes split-grow {
   from {
     transform: scaleX(0);

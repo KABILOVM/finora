@@ -609,6 +609,45 @@ describe('экран «Аналитика»: график по месяцам и
     expect(screen.getByRole('button', { name: 'Сентябрь 2026' }).getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('выбран прошлый месяц — более поздние остаются на графике, в таблице и среди кнопок', async () => {
+    await openPage({ path: '/analytics?month=2026-07' });
+    expect(tableRows('Доходы и расходы по месяцам').map((r) => r.querySelector('th')?.textContent)).toEqual([
+      '2026-05',
+      '2026-06',
+      '2026-07',
+      '2026-08',
+      '2026-09',
+      '2026-10',
+    ]);
+    expect(screen.getByRole('button', { name: 'Июль 2026' }).getAttribute('aria-pressed')).toBe('true');
+    expect(text(tid('monthly-selected'))).toContain('Июль 2026: доходы');
+    await user.click(screen.getByRole('button', { name: 'Октябрь 2026' }));
+    await waitFor(() => expect(text(tid('analytics-summary'))).toContain('Расходы за октябрь 2026'));
+  });
+
+  it('лента начинается с месяца первой операции, даже если это было давно', async () => {
+    await openPage({
+      setup: async (s) => {
+        await seedHistory(s);
+        const cash = (await s.db.wallets.toArray()).find((w) => w.name === 'Наличные')!.id;
+        await s.transactions.create({ kind: 'expense', walletId: cash, amountMinor: 800, occurredOn: '2025-11-03' });
+      },
+    });
+    const rows = tableRows('Доходы и расходы по месяцам');
+    expect(rows).toHaveLength(12);
+    expect(rows[0]?.querySelector('th')?.textContent).toBe('2025-11');
+    expect(text(rows[0]?.querySelectorAll('td')[1])).toBe(fmt(800));
+  });
+
+  it('месяц меняется сразу целиком: ни заглушки «Считаем…», ни нулей на миг', async () => {
+    await openPage({ path: '/analytics?month=2026-09' });
+    // без ожидания: цифры октября уже прочитаны вместе со всей лентой
+    await user.click(screen.getByRole('button', { name: 'Следующий месяц' }));
+    expect(text(tid('analytics-summary'))).toContain('Расходы за октябрь 2026');
+    expect(text(tid('analytics-summary'))).toContain(fmt(12_450));
+    expect(text(tid('monthly-selected'))).toContain(fmt(12_450));
+  });
+
   it('порядок: итог → темп → категории → крупные расходы → по месяцам → дни недели → деньги в кошельках', async () => {
     await openPage();
     await waitFor(() => expect(tid('networth-total')).not.toBeNull());

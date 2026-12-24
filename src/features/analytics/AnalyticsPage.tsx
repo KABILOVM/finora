@@ -246,7 +246,8 @@ export default function AnalyticsPage() {
       {empty ? (
         <EmptyState icon="chart" title="Пока нечего анализировать" text="Внесите несколько расходов и доходов: здесь появятся сравнение месяцев, категории и дни недели." />
       ) : (
-        <div className="stagger flex flex-col gap-4">
+        // overflow-anchor: при листании месяцев график на месте удерживает сам MonthlyBars, вдвоём с браузером они сдвинули бы страницу дважды
+        <div className="stagger flex flex-col gap-4 [overflow-anchor:none]">
           <Summary data={data} />
           {hasPaceContent(data) && <PaceCard data={data} />}
           <AnomaliesCard anomalies={data.anomalies} categories={data.categories} base={data.base} month={month} today={today} />
@@ -297,7 +298,7 @@ export default function AnalyticsPage() {
             )}
           </Section>
           <Section id="analytics-months" title="Доходы и расходы по месяцам">
-            <MonthlyBars points={data.series} base={data.base} onSelect={(m) => setView({ month: m })} />
+            <MonthlyBars points={data.series} base={data.base} selected={data.month} onSelect={(m) => setView({ month: m })} />
           </Section>
           <Section id="analytics-weekdays" title="В какие дни недели вы тратите">
             <WeekdayBars points={data.weekday} base={data.base} />
