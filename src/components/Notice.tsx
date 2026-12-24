@@ -7,8 +7,8 @@ export type NoticeTone = 'info' | 'success' | 'warning' | 'danger';
 const TONES: Record<NoticeTone, string> = {
   info: 'bg-brand/10 text-text',
   success: 'bg-income/10 text-income',
-  warning: 'bg-warning/10 text-warning',
-  danger: 'bg-danger/10 font-medium text-danger',
+  warning: 'bg-warning-soft text-warning',
+  danger: 'bg-danger-soft font-medium text-danger',
 };
 
 export interface NoticeProps {
@@ -25,7 +25,7 @@ export interface NoticeProps {
   className?: string;
 }
 
-/** Плашка с пояснением или ошибкой: один вид вместо россыпи «rounded-xl bg-warning/10 p-3». */
+/** Плашка с пояснением или ошибкой: один вид вместо россыпи «rounded-xl bg-warning-soft p-3». */
 export function Notice({ tone = 'info', children, icon, action, role, live, className }: NoticeProps) {
   return (
     <div role={role ?? (tone === 'danger' ? 'alert' : 'status')} aria-live={live} className={cn('rounded-control p-3', TONES[tone], className)}>

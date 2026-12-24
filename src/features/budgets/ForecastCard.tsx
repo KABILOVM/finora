@@ -66,7 +66,7 @@ function Tile({ label, wide, children }: { label: string; wide?: boolean; childr
 function Notice({ tone, children }: { tone: 'warning' | 'danger'; children: ReactNode }) {
   return (
     <p
-      className={`flex items-start gap-2 rounded-xl px-3 py-2 text-sm font-medium ${tone === 'danger' ? 'bg-danger/10 text-danger' : 'bg-warning/10 text-warning'}`}
+      className={`flex items-start gap-2 rounded-xl px-3 py-2 text-sm font-medium ${tone === 'danger' ? 'bg-danger-soft text-danger' : 'bg-warning-soft text-warning'}`}
     >
       <Icon name="alert" size={16} className="mt-0.5 shrink-0" />
       <span className="min-w-0">{children}</span>

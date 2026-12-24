@@ -21,11 +21,11 @@ export default {
         brand: { DEFAULT: v('brand'), fg: v('on-brand'), dark: v('brand-hover') },
         accent: v('accent'),
         hero: { DEFAULT: v('hero'), from: v('hero-from') },
-        danger: v('danger'),
+        danger: { DEFAULT: v('danger'), soft: v('danger-soft') },
         'on-danger': v('on-danger'),
         income: v('income'),
         expense: v('expense'),
-        warning: v('warning'),
+        warning: { DEFAULT: v('warning'), soft: v('warning-soft') },
       },
       // Шкала скруглений: поле/кнопка — control, карточка — card, «таблетка» и кружки — pill. Остальные значения — для особых случаев.
       // Все ступени берутся из переменных (src/styles/look.css): образ меняет форму углов целиком, одной чертой data-shape, а не перекрывая классы.

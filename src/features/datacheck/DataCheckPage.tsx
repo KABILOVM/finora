@@ -67,7 +67,7 @@ const NOTE_ICON = { dup: 'alert', future: 'calendar', big: 'alert', neg: 'wallet
 
 /** Значок находки без категории: жёлтая плитка, как у значков категорий. */
 const NoteIcon = ({ kind }: { kind: keyof typeof NOTE_ICON }) => (
-  <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-warning/15 text-warning">
+  <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-warning-soft text-warning">
     <Icon name={NOTE_ICON[kind]} size={18} />
   </span>
 );

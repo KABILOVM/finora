@@ -7,8 +7,8 @@ import type { AttentionItem } from './attention';
 import { useAttention } from './useAttention';
 
 const TONE = {
-  danger: 'border-danger/30 bg-danger/10 text-danger',
-  warning: 'border-warning/30 bg-warning/10 text-warning',
+  danger: 'border-danger/30 bg-danger-soft text-danger',
+  warning: 'border-warning/30 bg-warning-soft text-warning',
 } as const;
 
 /** Пункт раскрытого списка «Требует внимания»: ссылка в нужный раздел. */

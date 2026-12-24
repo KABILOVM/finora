@@ -51,7 +51,7 @@ export default function DebtsHomeCard({ today, half = false }: { today: IsoDate;
   const due = next ? dueInfo(next.debt.dueOn, today) : null;
   return (
     <Card aria-labelledby="home-debts" data-testid="debts-card" className={blockCardClass(half)}>
-      <BlockTitle id="home-debts" to="/debts" icon="banknote" tone="bg-warning/10 text-warning" label="Долги: открыть раздел" half={half}>
+      <BlockTitle id="home-debts" to="/debts" icon="banknote" tone="bg-warning-soft text-warning" label="Долги: открыть раздел" half={half}>
         Долги
       </BlockTitle>
       {!data ? (

@@ -4666,6 +4666,9 @@ html[data-skin] .skin-hero {
   --income: 4 110 80;
   --expense: 190 18 60;
   --warning: 146 64 14;
+  /* фон плашек предупреждения и тревоги — сплошной: полупрозрачный на цветном фоне страницы выходил грязным */
+  --warning-soft: 255 244 209;
+  --danger-soft: 255 228 228;
   /* пятна фона и тень «стекла» */
   --orb-1: var(--ac-orb-1-l);
   --orb-2: var(--ac-orb-2-l);
@@ -4693,6 +4696,8 @@ html[data-skin] .skin-hero {
   --income: 74 222 128;
   --expense: 251 113 133;
   --warning: 251 191 36;
+  --warning-soft: 54 41 13;
+  --danger-soft: 62 19 28;
   --orb-1: var(--ac-orb-1-d);
   --orb-2: var(--ac-orb-2-d);
   --orb-3: var(--ac-orb-3-d);
@@ -4719,6 +4724,8 @@ html[data-skin] .skin-hero {
     --income: 74 222 128;
     --expense: 251 113 133;
     --warning: 251 191 36;
+    --warning-soft: 54 41 13;
+    --danger-soft: 62 19 28;
     --orb-1: var(--ac-orb-1-d);
     --orb-2: var(--ac-orb-2-d);
     --orb-3: var(--ac-orb-3-d);

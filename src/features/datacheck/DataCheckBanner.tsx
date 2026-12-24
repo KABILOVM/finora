@@ -25,9 +25,9 @@ export function DataCheckBanner() {
     <Link
       to="/transactions/check"
       data-testid="datacheck-banner"
-      className="mb-4 flex min-h-[56px] items-center gap-3 rounded-card border border-warning/30 bg-warning/10 px-4 py-2 transition-colors hover:bg-warning/15 active:bg-warning/20"
+      className="mb-4 flex min-h-[56px] items-center gap-3 rounded-card border border-warning/30 bg-warning-soft px-4 py-2 transition-colors hover:border-warning/60 active:border-warning"
     >
-      <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-warning/15 text-warning">
+      <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-warning-soft text-warning">
         <Icon name="alert" size={20} />
       </span>
       <span className="min-w-0 flex-1">

@@ -7,9 +7,14 @@ interface Box {
   width: number;
   height: number;
 }
-const box = async (l: Locator): Promise<Box> => {
-  await expect(l).toBeVisible();
-  return (await l.boundingBox())!;
+/**
+ * Места всех блоков в один и тот же миг. По одному их мерить нельзя: после новой операции «Главная» сама подкручивает её строку в поле
+ * зрения, и прокрутка попадает между замерами.
+ */
+const boxes = async (page: Page, ...locators: Locator[]): Promise<Box[]> => {
+  for (const l of locators) await expect(l).toBeVisible();
+  const handles = await Promise.all(locators.map((l) => l.elementHandle()));
+  return page.evaluate((els) => els.map((e) => (e as Element).getBoundingClientRect().toJSON() as Box), handles);
 };
 const noHorizontalScroll = async (page: Page): Promise<void> =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -30,9 +35,12 @@ test.beforeEach(async ({ page }) => {
 
 test('«Главная»: на компьютере итог и кошельки рядом, на телефоне — друг под другом', async ({ page }, testInfo) => {
   await goSection(page, 'Главная');
-  const hero = await box(page.getByTestId('home-total'));
-  const recent = await box(page.locator('[data-home-block="recent"]'));
-  const wallets = await box(page.locator('[data-home-block="wallets"]'));
+  const [hero, recent, wallets] = (await boxes(
+    page,
+    page.getByTestId('home-total'),
+    page.locator('[data-home-block="recent"]'),
+    page.locator('[data-home-block="wallets"]'),
+  )) as [Box, Box, Box];
   expect(recent.y).toBeGreaterThan(hero.y + hero.height - 1);
   if (isPhone(page)) {
     expect(wallets.y).toBeGreaterThan(recent.y + recent.height - 1);
@@ -47,10 +55,13 @@ test('«Главная»: на компьютере итог и кошельки
 
 test('«Аналитика»: на компьютере графики справа от списков, вкладки и месяц в одном ряду; внизу нет пустоты', async ({ page }, testInfo) => {
   await goSection(page, 'Аналитика');
-  const summary = await box(page.getByTestId('analytics-summary'));
-  const months = await box(page.locator('.card', { has: page.getByRole('heading', { name: 'Доходы и расходы по месяцам' }) }));
-  const tabs = await box(page.getByRole('radiogroup', { name: 'Раздел аналитики' }));
-  const prev = await box(page.getByRole('button', { name: 'Предыдущий месяц' }));
+  const [summary, months, tabs, prev] = (await boxes(
+    page,
+    page.getByTestId('analytics-summary'),
+    page.locator('.card', { has: page.getByRole('heading', { name: 'Доходы и расходы по месяцам' }) }),
+    page.getByRole('radiogroup', { name: 'Раздел аналитики' }),
+    page.getByRole('button', { name: 'Предыдущий месяц' }),
+  )) as [Box, Box, Box, Box];
   if (isPhone(page)) {
     expect(months.y).toBeGreaterThan(summary.y + summary.height);
     expect(prev.y).toBeGreaterThan(tabs.y + tabs.height - 1);
@@ -74,8 +85,8 @@ test('окно сузили — обе страницы снова одним с
   test.skip(isPhone(page), 'ширина окна меняется на компьютере');
   await page.setViewportSize({ width: 1180, height: 800 });
   await goSection(page, 'Главная');
-  const recent = await box(page.locator('[data-home-block="recent"]'));
-  expect((await box(page.locator('[data-home-block="wallets"]'))).y).toBeGreaterThan(recent.y);
+  const [recent, wallets] = (await boxes(page, page.locator('[data-home-block="recent"]'), page.locator('[data-home-block="wallets"]'))) as [Box, Box];
+  expect(wallets.y).toBeGreaterThan(recent.y);
   await expect(page.locator('[data-columns]')).toHaveCount(0);
   await page.setViewportSize({ width: 1400, height: 800 });
   await expect(page.locator('[data-columns]')).toHaveCount(1);

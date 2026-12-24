@@ -112,8 +112,9 @@ export default function CategoriesPage() {
       <PageHeader
         title="Категории"
         actions={
-          <Button icon="plus" onClick={() => setSheet({ kind: 'new' })} disabled={all === undefined}>
-            Добавить
+          // на телефоне — только «+», как на «Кошельках»: рядом со словом заголовок обрезался
+          <Button icon="plus" aria-label="Добавить" onClick={() => setSheet({ kind: 'new' })} disabled={all === undefined}>
+            <span className="hidden sm:inline">Добавить</span>
           </Button>
         }
       />

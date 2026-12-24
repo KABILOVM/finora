@@ -7,6 +7,7 @@ import { cn } from '@/lib/cn';
 import { useAttention } from '@/features/home/useAttention';
 import { useNavBar } from '@/layout/navBar';
 import type { AttentionItem } from '@/features/home/attention';
+import { tileShare, type TileShare } from './tileShare';
 
 /** Строка статуса справа — это текст из «Требует внимания» на «Главной»: тот же источник, те же слова. */
 function statusFor(section: Section, attention: readonly AttentionItem[] | undefined): AttentionItem | undefined {
@@ -14,9 +15,24 @@ function statusFor(section: Section, attention: readonly AttentionItem[] | undef
   return attention.find((a) => a.to === section.path || a.to.startsWith(`${section.path}/`));
 }
 
-function Tile({ section, status }: { section: Section; status: AttentionItem | undefined }) {
+const SHARE_PHONE: Record<TileShare['phone'], string> = { 3: 'col-span-3', 6: 'col-span-6' };
+const SHARE_WIDE: Record<TileShare['wide'], string> = { 2: 'sm:col-span-2', 3: 'sm:col-span-3', 6: 'sm:col-span-6' };
+/** Карточка во весь ряд — строкой (значок слева, название справа), иначе столбиком. */
+const FLOW_PHONE = { row: 'flex-row items-center gap-3', column: 'min-h-[96px] flex-col justify-between gap-2.5' } as const;
+const FLOW_WIDE = {
+  row: 'sm:min-h-0 sm:flex-row sm:items-center sm:justify-start sm:gap-3',
+  column: 'sm:min-h-[96px] sm:flex-col sm:items-stretch sm:justify-between sm:gap-2.5',
+} as const;
+
+function Tile({ section, status, share }: { section: Section; status: AttentionItem | undefined; share: TileShare }) {
   return (
-    <div className="press card relative flex h-full min-h-[96px] flex-col justify-between gap-2.5 rounded-2xl p-3.5 shadow-card transition-colors hover:bg-surface-2 active:bg-border/60">
+    <div
+      className={cn(
+        'press card relative flex h-full rounded-2xl p-3.5 shadow-card transition-colors hover:bg-surface-2 active:bg-border/60',
+        FLOW_PHONE[share.phone === 6 ? 'row' : 'column'],
+        FLOW_WIDE[share.wide === 6 ? 'row' : 'column'],
+      )}
+    >
       <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
         <Icon name={section.icon} size={24} />
       </span>
@@ -37,8 +53,8 @@ function Tile({ section, status }: { section: Section; status: AttentionItem | u
 }
 
 /**
- * «Ещё»: разделы, которым не хватило места в нижней панели, по смысловым группам, плитками в две колонки; на плитке — статус «Требует
- * внимания». Внизу — вход в настройку нижнего меню (какие разделы вынести вниз).
+ * «Ещё»: разделы, которым не хватило места в нижней панели, по смысловым группам, плитками в две колонки (на широком экране — в три); неполный
+ * ряд плитки занимают целиком. На плитке — статус «Требует внимания». Внизу — вход в настройку нижнего меню (какие разделы вынести вниз).
  */
 export default function MorePage() {
   const attention = useAttention();
@@ -49,12 +65,15 @@ export default function MorePage() {
       {moreGroups(bar).map((g) => (
         <section key={g.group} aria-labelledby={`more-${g.group}`} className="mb-6">
           <SectionHeader id={`more-${g.group}`}>{g.title}</SectionHeader>
-          <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-            {g.items.map((section) => (
-              <li key={section.id}>
-                <Tile section={section} status={statusFor(section, attention)} />
-              </li>
-            ))}
+          <ul className="grid grid-cols-6 gap-2.5">
+            {g.items.map((section, i) => {
+              const share = tileShare(i, g.items.length);
+              return (
+                <li key={section.id} className={cn(SHARE_PHONE[share.phone], SHARE_WIDE[share.wide])}>
+                  <Tile section={section} status={statusFor(section, attention)} share={share} />
+                </li>
+              );
+            })}
           </ul>
         </section>
       ))}

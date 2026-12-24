@@ -4,6 +4,7 @@ import { moreGroups, SECTIONS } from '@/app/sections';
 import { render, screen } from '@/components/testUtils';
 import type { AttentionItem } from '@/features/home/attention';
 import MorePage from './MorePage';
+import { tileShare } from './tileShare';
 
 let attention: AttentionItem[] | undefined;
 vi.mock('@/features/home/useAttention', () => ({ useAttention: () => attention }));
@@ -95,6 +96,18 @@ describe('MorePage', () => {
     expect(screen.getByRole('link', { name: 'Долги' }).textContent).toBe('Долги');
     // статус не налезает на соседей: он обычный текст в потоке, не абсолютный слой
     expect(screen.getByText('Долг просрочен: Рустам').className).not.toContain('absolute');
+  });
+
+  it('неполный ряд занят целиком: в две колонки последняя нечётная карточка во всю ширину, в три — остаток делит ряд', () => {
+    // сколько из шести долей ряда занимает каждая карточка группы: на телефоне и на широком экране
+    const shares = (n: number) => Array.from({ length: n }, (_, i) => tileShare(i, n));
+    expect(shares(1)).toEqual([{ phone: 6, wide: 6 }]);
+    expect(shares(2)).toEqual([{ phone: 3, wide: 3 }, { phone: 3, wide: 3 }]);
+    expect(shares(3).map((s) => s.phone)).toEqual([3, 3, 6]);
+    expect(shares(3).map((s) => s.wide)).toEqual([2, 2, 2]);
+    expect(shares(4).map((s) => s.wide)).toEqual([2, 2, 2, 6]);
+    expect(shares(5).map((s) => s.phone)).toEqual([3, 3, 3, 3, 6]);
+    expect(shares(5).map((s) => s.wide)).toEqual([2, 2, 2, 3, 3]);
   });
 
   it('данные ещё читаются — статусов нет, список на месте', () => {
