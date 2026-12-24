@@ -6,6 +6,7 @@ import {
   compareThroughDay,
   isCompareReady,
   monthlySeries,
+  monthStrip,
   previousPhrase,
   summarizeThroughDay,
   topExpenses,
@@ -27,6 +28,36 @@ const tx = (over: Partial<Tx> & Pick<Tx, 'occurredOn' | 'kind' | 'baseAmountMino
     baseCurrency: 'TJS',
     ...over,
   }) as Tx;
+
+describe('monthStrip: лента месяцев для листания', () => {
+  const months = (txs: readonly Tx[], current: string, selected: string) => monthStrip(txs, current, selected, 6, 'TJS').map((p) => p.month);
+  const march = tx({ occurredOn: '2026-03-05', kind: 'expense', baseAmountMinor: 400 });
+
+  it('от месяца первой операции до текущего, какой бы месяц ни был выбран: более поздние месяцы не пропадают', () => {
+    const all = ['2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10'];
+    expect(months([march], '2026-10', '2026-10')).toEqual(all);
+    expect(months([march], '2026-10', '2026-04')).toEqual(all);
+    expect(monthStrip([march], '2026-10', '2026-10', 6, 'TJS')[0]).toEqual({ month: '2026-03', incomeMinor: 0, expenseMinor: 400, netMinor: -400 });
+  });
+
+  it('операций мало или нет — всё равно не меньше шести месяцев', () => {
+    const six = ['2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10'];
+    expect(months([], '2026-10', '2026-10')).toEqual(six);
+    expect(months([tx({ occurredOn: '2026-10-02', kind: 'expense', baseAmountMinor: 1 })], '2026-10', '2026-10')).toEqual(six);
+  });
+
+  it('удалённая операция ленту не удлиняет; порядок операций не важен', () => {
+    const gone = tx({ occurredOn: '2020-01-01', kind: 'expense', baseAmountMinor: 1, deletedAt: '2026-10-09T00:00:00.000Z' });
+    expect(months([gone, tx({ occurredOn: '2026-06-01', kind: 'income', baseAmountMinor: 5 }), march], '2026-10', '2026-10')[0]).toBe('2026-03');
+  });
+
+  it('выбран месяц раньше первой операции — лента начинается с него; граница года', () => {
+    const list = months([march], '2026-10', '2025-12');
+    expect(list[0]).toBe('2025-12');
+    expect(list).toHaveLength(11);
+    expect(list.at(-1)).toBe('2026-10');
+  });
+});
 
 describe('monthlySeries: доходы и расходы по месяцам', () => {
   const txs = [
