@@ -19,4 +19,9 @@ describe('цвета только из токенов', () => {
     const offenders = sources(join(process.cwd(), 'src')).filter((f) => /(^|[\s"'`])dark:\S/.test(readFileSync(f, 'utf8')));
     expect(offenders.map((f) => f.replace(process.cwd(), ''))).toEqual([]);
   });
+
+  it('фон плашек — сплошные warning-soft и danger-soft: полупрозрачные на цветном фоне страницы выходят грязными (наведение — можно)', () => {
+    const offenders = sources(join(process.cwd(), 'src')).filter((f) => /(?<![:!\w-])bg-(?:warning|danger)\/1[05]\b/.test(readFileSync(f, 'utf8')));
+    expect(offenders.map((f) => f.replace(process.cwd(), ''))).toEqual([]);
+  });
 });

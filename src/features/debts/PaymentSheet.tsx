@@ -239,7 +239,7 @@ export function PaymentSheet({ debt, state, base, onClose }: PaymentSheetProps) 
             </div>
 
             {over > 0 && (
-              <div role="group" aria-label="Переплата" className="rounded-xl border border-warning/60 bg-warning/10 p-3">
+              <div role="group" aria-label="Переплата" className="rounded-xl border border-warning/60 bg-warning-soft p-3">
                 <p className="font-semibold text-warning">
                   Платёж больше остатка на <span className="money">{formatMinor(over, debt.currency)}</span>
                 </p>

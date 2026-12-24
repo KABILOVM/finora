@@ -146,10 +146,10 @@ export default function BudgetsPage() {
     setParams({}, { replace: true });
   }, [wantsNew, ready, setParams]);
   const addButton = (
-    // Короткая подпись, как на «Кошельках» и «Категориях»: с длинной на узком экране (320px) заголовок «Бюджеты» обрезался до «Бюд…».
+    // На телефоне — только «+», как на «Кошельках» и «Категориях»: со словом заголовку тесно на узком экране.
     // Для скринридера и поиска по имени кнопка по-прежнему «Добавить лимит».
     <Button icon="plus" aria-label="Добавить лимит" disabled={!ready} onClick={() => setSheet({ kind: 'new' })}>
-      Добавить
+      <span className="hidden sm:inline">Добавить</span>
     </Button>
   );
 

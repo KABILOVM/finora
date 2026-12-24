@@ -154,7 +154,7 @@ export function IssuesNotice({ issues, txs, wallets, onOpen }: IssuesNoticeProps
     <section
       aria-labelledby="debt-issues-title"
       role="alert"
-      className="mt-4 rounded-2xl border border-warning/60 bg-warning/10 p-4"
+      className="mt-4 rounded-2xl border border-warning/60 bg-warning-soft p-4"
       data-testid="debt-issues"
     >
       <h2 id="debt-issues-title" className="font-bold text-warning">

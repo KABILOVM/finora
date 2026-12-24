@@ -41,7 +41,7 @@ export function LocalDataNotice() {
 
   const n = `${count} ${pluralRu(count, 'запись', 'записи', 'записей')}`;
   return (
-    <div role="note" data-testid="local-data-notice" className="mb-2 flex flex-col gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3 text-[14px] leading-snug">
+    <div role="note" data-testid="local-data-notice" className="mb-2 flex flex-col gap-2 rounded-xl border border-warning/40 bg-warning-soft p-3 text-[14px] leading-snug">
       <div className="flex items-start gap-2">
         <Icon name="info" size={18} className="mt-0.5 shrink-0 text-warning" />
         {view.kind === 'done' ? (

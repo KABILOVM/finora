@@ -193,8 +193,9 @@ export default function WalletsPage() {
         title="Кошельки"
         info="Остаток нигде не хранится: он считается из начального остатка и операций, поэтому не может «разъехаться»."
         actions={
-          <Button icon="plus" onClick={() => setSheet({ kind: 'new' })} disabled={!base}>
-            Добавить
+          // на телефоне — только «+»: со словом заголовок обрезался до «Коше…»; имя кнопки для скринридера остаётся
+          <Button icon="plus" aria-label="Добавить" onClick={() => setSheet({ kind: 'new' })} disabled={!base}>
+            <span className="hidden sm:inline">Добавить</span>
           </Button>
         }
       />

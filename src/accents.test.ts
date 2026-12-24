@@ -186,6 +186,15 @@ describe('цвета акцентов (src/index.css)', () => {
         }
       });
 
+      it('плашки предупреждения и тревоги: текст читается на warning-soft и danger-soft (≥ 4.5:1)', () => {
+        for (const fg of ['warning', 'text', 'muted']) {
+          expect(ratio(fg, 'warning-soft'), `${fg} на warning-soft`).toBeGreaterThanOrEqual(4.5);
+        }
+        for (const fg of ['danger', 'text']) {
+          expect(ratio(fg, 'danger-soft'), `${fg} на danger-soft`).toBeGreaterThanOrEqual(4.5);
+        }
+      });
+
       it('рамки полей ввода различимы на всех поверхностях (≥ 3:1)', () => {
         for (const surface of ['bg', 'surface', 'surface-2']) {
           expect(ratio('border-strong', surface), `border-strong на ${surface}`).toBeGreaterThanOrEqual(3);

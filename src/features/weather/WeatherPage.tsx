@@ -296,7 +296,7 @@ export default function WeatherPage() {
           </section>
 
           {error && (
-            <p role="status" data-testid="weather-stale-note" className="mt-3 rounded-2xl bg-warning/10 px-4 py-2.5 text-sm font-medium text-warning">
+            <p role="status" data-testid="weather-stale-note" className="mt-3 rounded-2xl bg-warning-soft px-4 py-2.5 text-sm font-medium text-warning">
               Не удалось обновить ({error}). Показаны данные на {fetchedAt}.{' '}
               {retrying || loading ? 'Попробуем ещё раз автоматически.' : 'Нажмите кнопку обновления вверху, чтобы попробовать снова.'}
             </p>

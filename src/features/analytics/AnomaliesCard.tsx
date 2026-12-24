@@ -95,7 +95,7 @@ export function AnomaliesCard({ anomalies, categories, base, month, today }: Ano
       name: d.note !== '' ? d.note : (cat?.name ?? 'Без категории'),
       testId: 'anomaly-dup',
       icon: (
-        <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-warning/15 text-warning">
+        <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-warning-soft text-warning">
           <Icon name="alert" size={18} />
         </span>
       ),

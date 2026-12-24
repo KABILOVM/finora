@@ -87,7 +87,7 @@ function GoalRow({ goal, item, wallet, base, nudge, onOpen, onSaveNow }: GoalRow
         {item && <span className="mt-0.5 block text-sm text-muted">{goalMonthLine(item, base)}</span>}
         {pace && <span className="mt-0.5 block text-sm text-muted">{pace}</span>}
         {nudge && (
-          <span role="note" className="mt-1.5 flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm font-medium" data-testid="goal-row-nudge">
+          <span role="note" className="mt-1.5 flex items-start gap-2 rounded-xl border border-warning/40 bg-warning-soft px-3 py-2 text-sm font-medium" data-testid="goal-row-nudge">
             <Icon name="info" size={16} className="mt-0.5 shrink-0 text-warning" />
             <span className="min-w-0 break-words">{nudgeLine(nudge, goal.currency)}</span>
           </span>

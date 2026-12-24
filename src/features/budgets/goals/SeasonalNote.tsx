@@ -20,7 +20,7 @@ export function SeasonalNote({ hints, base }: SeasonalNoteProps) {
   if (hints.length === 0) return null;
   const shown = hints.slice(0, SEASON_MAX_MONTHS);
   return (
-    <div role="note" data-testid="seasonal-note" className="flex items-start gap-2 rounded-2xl bg-warning/10 px-3 py-2.5 text-sm">
+    <div role="note" data-testid="seasonal-note" className="flex items-start gap-2 rounded-2xl bg-warning-soft px-3 py-2.5 text-sm">
       <Icon name="info" size={18} className="mt-0.5 shrink-0 text-warning" />
       <div className="min-w-0">
         <ul className="flex flex-col gap-1">

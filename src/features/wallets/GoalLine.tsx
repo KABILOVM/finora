@@ -29,7 +29,7 @@ export function GoalLine({ item, className }: { item: GoalItem; className?: stri
       )}
       {pace && <p className="mt-0.5 text-sm text-muted">{pace}</p>}
       {nudge && (
-        <p role="note" className="mt-1.5 flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm font-medium" data-testid="goal-nudge">
+        <p role="note" className="mt-1.5 flex items-start gap-2 rounded-xl border border-warning/40 bg-warning-soft px-3 py-2 text-sm font-medium" data-testid="goal-nudge">
           <Icon name="info" size={16} className="mt-0.5 shrink-0 text-warning" />
           <span className="min-w-0 break-words">{nudgeLine(nudge, cur)}</span>
         </p>

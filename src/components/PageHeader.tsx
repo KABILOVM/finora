@@ -16,7 +16,7 @@ export interface PageHeaderProps {
   className?: string;
 }
 
-/** Заголовок страницы (единственный h1 на экране). */
+/** Заголовок страницы (единственный h1 на экране). Длинный переносится на вторую строку, а не обрезается многоточием. */
 export function PageHeader({ title, subtitle, info, actions, back, className }: PageHeaderProps) {
   return (
     <header className={cn('pb-5 pt-2', className)}>
@@ -24,7 +24,7 @@ export function PageHeader({ title, subtitle, info, actions, back, className }: 
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-1">
-            <h1 className="truncate text-[1.75rem] font-extrabold leading-tight tracking-tight">{title}</h1>
+            <h1 className="line-clamp-2 break-words text-[1.75rem] font-extrabold leading-tight tracking-tight">{title}</h1>
             {info && <InfoTip>{info}</InfoTip>}
           </div>
           {subtitle && <p className="mt-0.5 text-muted">{subtitle}</p>}
