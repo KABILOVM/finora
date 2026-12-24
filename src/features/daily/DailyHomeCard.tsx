@@ -58,7 +58,7 @@ export default function DailyHomeCard() {
             </h2>
             <p className="text-sm text-muted">Только ежедневные категории</p>
           </div>
-          <Link to="/budgets" className="shrink-0 text-sm font-semibold text-brand">
+          <Link to="/budgets?to=daily" className="shrink-0 text-sm font-semibold text-brand">
             Подробнее
           </Link>
         </div>

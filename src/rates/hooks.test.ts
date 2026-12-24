@@ -1,5 +1,5 @@
 import { StrictMode, createElement, type ReactNode } from 'react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RateTable } from '@/domain/types';
 import { act, mount, renderHook, waitFor } from './__fixtures__/reactTestkit';
 import { makeTable, stubProvider } from './__fixtures__/testkit';
@@ -144,6 +144,41 @@ describe('RateServiceProvider: автообновление', () => {
       window.dispatchEvent(new Event('online'));
     });
     expect(p.calls).toBe(2); // уже свежо
+  });
+
+  describe('устройство без сети', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('при запуске курсы не запрашивает и об ошибке не сообщает; сеть появилась — обновляет сам', async () => {
+      const onLine = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+      const p = stubProvider('nbt', () => makeTable());
+      const { result } = renderHook(() => useRates(), { wrapper: wrapper(serviceWith(p)) });
+      await act(async () => {});
+      expect(p.calls).toBe(0);
+      expect(result.current.refreshing).toBe(false);
+      expect(result.current.lastError).toBeNull();
+
+      onLine.mockReturnValue(true);
+      await act(async () => {
+        window.dispatchEvent(new Event('online'));
+      });
+      await waitFor(() => expect(result.current.lastRefreshAt).not.toBeNull());
+      expect(p.calls).toBe(1);
+    });
+
+    it('обновление по кнопке пробует и без сети: человек попросил сам и увидит ответ', async () => {
+      vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+      const p = stubProvider('nbt', () => {
+        throw new TypeError('Failed to fetch');
+      });
+      const { result } = renderHook(() => useRates(), { wrapper: wrapper(serviceWith(p)) });
+      const before = p.calls;
+      await act(async () => {
+        expect((await result.current.refresh()).ok).toBe(false);
+      });
+      expect(p.calls).toBe(before + 1);
+      expect(result.current.lastError).toMatch(/Не удалось обновить курсы/);
+    });
   });
 
   it('после размонтирования слушатель online снят', async () => {

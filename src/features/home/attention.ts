@@ -13,6 +13,7 @@ export type AttentionPath =
   | '/debts?dir=people'
   | '/recurring'
   | '/budgets'
+  | '/budgets?to=goals'
   | '/wallets'
   | '/analytics?tab=calendar'
   | `/debts/${string}`;
@@ -117,7 +118,7 @@ export function buildAttention(input: AttentionInput): AttentionItem[] {
       id: 'goal-saving',
       kind: 'saving',
       text: listed((n) => `Пора отложить на цель «${n}»`, (n) => `Пора отложить на ${n} ${pluralRu(n, 'цель', 'цели', 'целей')}`, goalNudges),
-      to: '/budgets',
+      to: '/budgets?to=goals',
       tone: 'warning',
     });
   }

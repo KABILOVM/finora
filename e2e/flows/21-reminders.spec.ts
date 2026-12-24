@@ -29,7 +29,8 @@ test.describe('21. Напоминания: локальный режим', () =>
     await openSettings(page);
     const s = section(page);
     await expect(s.getByText('Напоминания работают только при входе в облако.')).toBeVisible();
-    await expect(s.getByRole('button')).toHaveCount(0);
+    // пояснение «i» — тоже кнопка, но она ничего не включает; остального, что можно нажать или заполнить, здесь быть не должно
+    await expect(s.locator('button:not([data-info]), [role="switch"], input, select')).toHaveCount(0);
     await s.scrollIntoViewIfNeeded();
     await shot(page, '21-reminders-local', testInfo);
     await noHorizontalOverflow(page);

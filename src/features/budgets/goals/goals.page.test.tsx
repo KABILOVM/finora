@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { findByRole, screen, user, waitFor } from '@/components/testUtils';
 import type { Store } from '@/db';
-import { choose, LocationProbe, opsDeps, pinToday, showApp, storeOf, table, unpinToday } from '@/features/transactions/__fixtures__/opsKit';
+import { choose, currentSearch, LocationProbe, opsDeps, pinToday, showApp, storeOf, table, unpinToday } from '@/features/transactions/__fixtures__/opsKit';
 import BudgetsPage from '../BudgetsPage';
 
 /** «Сегодня» = четверг 15 октября 2026 (до конца месяца 17 дней), основная валюта TJS. */
@@ -31,7 +31,7 @@ const WITH_HISTORY = async (s: Store) => {
   await s.transactions.create({ kind: 'income', walletId: cash, amountMinor: 900_000, categoryId: null, occurredOn: '2026-10-01' });
 };
 
-async function openPage(setup: (s: Store) => Promise<void>) {
+async function openPage(setup: (s: Store) => Promise<void>, path = '/budgets') {
   const td = opsDeps([table()], { setup });
   await showApp(
     <>
@@ -39,7 +39,7 @@ async function openPage(setup: (s: Store) => Promise<void>) {
       <LocationProbe />
     </>,
     td,
-    '/budgets',
+    path,
   );
   await findByRole('heading', { name: 'Бюджеты', level: 1 });
   await waitFor(() => expect(screen.queryByText('Считаем…')).toBeNull());
@@ -54,6 +54,13 @@ const waitById = (id: string) =>
     if (!el) throw new Error(`Нет элемента ${id}`);
     return el;
   });
+const planToggle = () => screen.queryByRole('button', { name: /по категориям$/ });
+/** Разбор по категориям в карточке плана свёрнут: раскрываем, как это сделал бы человек. */
+async function openPlanDetails() {
+  await waitFor(() => expect(planToggle()).not.toBeNull());
+  await user.click(planToggle()!);
+  expect(planToggle()).toHaveAttribute('aria-expanded', 'true');
+}
 const addGoalButton = () => screen.getAllByRole('button', { name: /^(Поставить цель|Добавить цель накопления)$/ })[0]!;
 
 async function createGoal(name: string, amount: string) {
@@ -79,6 +86,31 @@ async function createLinkedGoal(name: string, amount: string, wallet: string) {
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 }
 
+describe('экран «Бюджеты»: порядок разделов', () => {
+  it('лимиты — сразу под «Осталось на день», потом траты в день и цели', async () => {
+    await openPage(NO_HISTORY);
+    await waitById('goals-section');
+    await waitById('daily-section');
+    const order = Array.from(document.querySelectorAll('h2.section-title')).map((h) => h.textContent);
+    expect(order).toEqual(['Лимиты на месяц', 'Траты в день', 'Цели накопления']);
+    expect(document.querySelectorAll('h2')[0]?.textContent).toBe('Осталось на день');
+  });
+
+  it.each(['goals', 'daily'])('ссылка с «Главной» ?to=%s прокручивает к разделу и убирает параметр', async (to) => {
+    const seen: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this.id);
+    };
+    try {
+      await openPage(NO_HISTORY, `/budgets?to=${to}`);
+      await waitFor(() => expect(seen).toContain(`budgets-${to}`));
+      await waitFor(() => expect(currentSearch()).toBe(''));
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+});
+
 describe('экран «Бюджеты»: цели накопления', () => {
   it('без целей — приглашение поставить первую', async () => {
     await openPage(NO_HISTORY);
@@ -101,6 +133,9 @@ describe('экран «Бюджеты»: цели накопления', () => {
     // истории трат нет — разбора по категориям нет, есть пояснение
     expect(plan.textContent).toContain('история трат');
     expect(allById('goal-advice-row')).toHaveLength(0);
+    // раскрывать нечего: кнопки разбора нет, «Обязательные категории» сразу на виду
+    expect(planToggle()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Обязательные категории' })).toBeInTheDocument();
   });
 
   it('пустое название и нулевая сумма не сохраняются', async () => {
@@ -117,6 +152,7 @@ describe('экран «Бюджеты»: цели накопления', () => {
     await createGoal('Отпуск', '3000');
 
     const plan = await waitById('goal-plan');
+    await openPlanDetails();
     await waitFor(() => expect(allById('goal-advice-row').length).toBeGreaterThanOrEqual(2));
     expect(plan.textContent).toContain('сократите привычные траты');
     const rows = allById('goal-advice-row');
@@ -126,10 +162,32 @@ describe('экран «Бюджеты»: цели накопления', () => {
     expect(fun?.textContent).toContain('Не больше');
   });
 
+  it('разбор по категориям свёрнут: видны итог и вывод, списки и «Что если» — по нажатию', async () => {
+    await openPage(WITH_HISTORY);
+    await createGoal('Отпуск', '3000');
+
+    const plan = await waitById('goal-plan');
+    await waitFor(() => expect(plan.textContent).toContain('сократите привычные траты'));
+    expect(plan.textContent).toContain('С учётом целей можно тратить');
+    // есть что сокращать — кнопка так и говорит
+    expect(planToggle()?.textContent).toBe('Что сократить по категориям');
+    expect(planToggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(allById('goal-advice-row')).toHaveLength(0);
+    expect(byId('goal-whatif')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Обязательные категории' })).toBeNull();
+
+    await openPlanDetails();
+    expect(allById('goal-advice-row').length).toBeGreaterThanOrEqual(2);
+    expect(byId('goal-whatif')).not.toBeNull();
+    await user.click(planToggle()!);
+    expect(allById('goal-advice-row')).toHaveLength(0);
+  });
+
   it('обязательная категория выносится в «не трогаем», сокращать приходится остальное', async () => {
     const td = await openPage(WITH_HISTORY);
     await createGoal('Отпуск', '3000');
     await waitById('goal-plan');
+    await openPlanDetails();
     await waitFor(() => expect(allById('goal-advice-row').length).toBeGreaterThanOrEqual(2));
 
     await user.click(screen.getByRole('button', { name: 'Обязательные категории' }));
@@ -288,6 +346,7 @@ describe('экран «Бюджеты»: цели накопления', () => {
   it('«Что если сократить»: самая крупная необязательная категория первой, проценты переключаются', async () => {
     await openPage(WITH_HISTORY);
     await createGoal('Отпуск', '3000');
+    await openPlanDetails();
     await waitById('goal-whatif');
     const rows = () => allById('goal-whatif-row');
     await waitFor(() => expect(rows().length).toBeGreaterThanOrEqual(2));

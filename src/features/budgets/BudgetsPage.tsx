@@ -34,6 +34,7 @@ import { GoalsSection } from './goals/GoalsSection';
 import { DailySection } from '@/features/daily/DailySection';
 import { useBudgetsData } from './useBudgetsData';
 import { useDailyForecast } from './useDailyForecast';
+import { sectionId, useOpenSection } from './useOpenSection';
 
 // Шаблоны лимитов нужны редко: окно грузится, только когда его открывают
 const BudgetTemplateSheet = lazy(() => import('./templates/BudgetTemplateSheet'));
@@ -78,10 +79,14 @@ function AlertsToggle() {
   );
 }
 
+/** Раздел, к которому прокручивает ссылка: заголовок не прячется под шапкой телефона (как у блоков «Настроек»). */
+const ANCHOR = 'scroll-mt-[calc(4rem+env(safe-area-inset-top))] empty:hidden md:scroll-mt-4';
+
 type SheetState = { kind: 'new' } | { kind: 'edit'; budget: LocalRow<Budget> };
 
 /**
- * Бюджеты: сверху «Осталось на день» (прогноз), ниже лимиты на месяц с полосами и предупреждениями 70/90/100%.
+ * Бюджеты: сверху «Осталось на день» (прогноз), сразу под ним лимиты на месяц с полосами и предупреждениями 70/90/100%, ниже — траты
+ * в день и цели накопления.
  * Лимиты не зависят от месяца, но смотреть траты можно за любой месяц.
  */
 export default function BudgetsPage() {
@@ -131,6 +136,7 @@ export default function BudgetsPage() {
   };
 
   const ready = data !== undefined && data !== null && !('overflow' in data);
+  useOpenSection(ready);
 
   // Ссылка «Поставить лимит» (/budgets?new=1) открывает форму сразу; параметр убираем, чтобы «Назад» и обновление не открывали её снова
   const wantsNew = params.get('new') === '1';
@@ -310,12 +316,18 @@ export default function BudgetsPage() {
       <PageHeader title="Бюджеты" actions={addButton} />
       <div className="flex flex-col gap-4">
         <ForecastCard forecast={forecast} />
-        <DailySection onEditCategory={(id) => navigate(`/categories?edit=${encodeURIComponent(id)}`)} />
-        {ready && <GoalsSection base={data.base} forecast={forecast} />}
         <section aria-labelledby="budgets-title">
           <SectionHeader id="budgets-title">Лимиты на месяц</SectionHeader>
           {content}
         </section>
+        <div id={sectionId('daily')} className={ANCHOR}>
+          <DailySection onEditCategory={(id) => navigate(`/categories?edit=${encodeURIComponent(id)}`)} />
+        </div>
+        {ready && (
+          <div id={sectionId('goals')} className={ANCHOR}>
+            <GoalsSection base={data.base} forecast={forecast} />
+          </div>
+        )}
       </div>
 
       {templates && ready && (

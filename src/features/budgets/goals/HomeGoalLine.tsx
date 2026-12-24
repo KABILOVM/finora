@@ -20,7 +20,7 @@ export function HomeGoalLine({ forecast }: { forecast: DailyForecast }) {
   const tight = day.status === 'tight';
   return (
     <Link
-      to="/budgets"
+      to="/budgets?to=goals"
       data-testid="widget-goal-line"
       aria-label="План целей накопления"
       className={cn('press mt-1 flex min-h-[44px] items-center gap-2 text-sm font-semibold', tight ? 'text-danger' : 'text-text')}

@@ -289,13 +289,13 @@ describe('блоки, которые выносят на главную', () => 
     const rows = Array.from(document.querySelectorAll('[data-testid="home-goal-row"]')).map((li) => text(li));
     // цель со сроком — первой; кошелёк «На отпуск» привязан к ней и отдельной строкой не идёт
     expect(rows).toEqual([`Отпуск в Стамбуле20%${fmt(60_000)} из ${fmt(300_000)}`, `Подушка25%${fmt(25_000)} из ${fmt(100_000)}`]);
-    expect(screen.getByRole('link', { name: 'Цели накопления: открыть бюджеты' })).toHaveAttribute('href', '/budgets');
+    expect(screen.getByRole('link', { name: 'Цели накопления: открыть бюджеты' })).toHaveAttribute('href', '/budgets?to=goals');
   });
 
   it('«Цели накопления»: целей нет — строка со ссылкой', async () => {
     await openHome({ home: withBlocks('goals') });
     await waitFor(() => expect(text(byTest('goals-card'))).toContain('Целей пока нет.'));
-    expect(screen.getByRole('link', { name: 'Поставить цель' })).toHaveAttribute('href', '/budgets');
+    expect(screen.getByRole('link', { name: 'Поставить цель' })).toHaveAttribute('href', '/budgets?to=goals');
   });
 
   it('«Покупки»: сколько осталось купить и первые позиции; то, что уже в корзине, — в конце и зачёркнуто', async () => {

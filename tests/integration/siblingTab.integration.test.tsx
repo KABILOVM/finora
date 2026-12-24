@@ -34,9 +34,24 @@ describe('соседняя вкладка того же устройства', (
       return s;
     };
     td.deps.createTransport = () => server.transportFor(ALICE.id);
-    td.deps.createEngine = (o) => createSyncEngine(o);
+    const syncNow: Array<Promise<void>> = [];
+    td.deps.createEngine = (o) => {
+      const engine = createSyncEngine(o);
+      const original = engine.syncNow.bind(engine);
+      vi.spyOn(engine, 'syncNow').mockImplementation((reason) => {
+        const done = original(reason);
+        syncNow.push(done);
+        return done;
+      });
+      return engine;
+    };
     renderAppRoot(<AppRoutes />, { client: fakeAuthClient({ session: ALICE }).client, deps: td.deps, path: '/transactions' });
     await waitFor(() => screen.getByRole('heading', { name: 'Операции', level: 1 }), 15_000);
+    // При запуске движок проходит ДВА цикла: свой и по просьбе автопроведения платежей (AutoPostRunner сначала берёт свежие данные).
+    // «Синхронизировано» мелькает и между ними, и запись, сделанная в этот миг, честно уехала бы со вторым циклом. Ждём конца обоих:
+    // дальше движок молчит до интервала в минуту.
+    await waitFor(() => expect(syncNow).toHaveLength(1), 15_000);
+    await syncNow[0];
     await waitFor(() => expect(text()).toMatch(/Синхронизировано/), 15_000);
 
     // вторая вкладка: своё хранилище на той же базе, без движка (не отправляет)

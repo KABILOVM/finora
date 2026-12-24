@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { Icon } from '@/components/Icon';
 import { InfoTip } from '@/components/InfoTip';
 import { Card } from '@/components/Card';
 import { Glyph } from '@/components/Glyph';
@@ -61,7 +63,7 @@ function AdviceRow({ c, base, categories }: { c: CategoryAdvice; base: CurrencyC
 
 /**
  * План накопления: сколько можно тратить в день с учётом целей и — по категориям — сколько можно, что сократить, а что лучше
- * не тратить, чтобы к сроку накопить. Основная цифра «Осталось на день» выше остаётся прежней: здесь отдельный расчёт «с целью».
+ * не тратить, чтобы к сроку накопить (этот разбор и «Что если» свёрнуты). Основная цифра «Осталось на день» выше остаётся прежней: здесь отдельный расчёт «с целью».
  */
 export function GoalPlanCard({ base, forecast, day, leftThisMonthMinor, activeGoals, soleGoal, remainingMinor, monthlyNeedMinor, seasonal, categories, onEssential }: GoalPlanCardProps) {
   const until = horizonLabel(forecast.horizonEnd, forecast.monthEnd);
@@ -71,6 +73,22 @@ export function GoalPlanCard({ base, forecast, day, leftThisMonthMinor, activeGo
   const without = forecast.effective.perDayMinor;
   const cuttable = day.categories.filter((c) => !c.essential);
   const kept = day.categories.filter((c) => c.essential);
+  const hasCuts = cuttable.some((c) => c.advice !== 'keep');
+  const [open, setOpen] = useState(false);
+  const footer = (
+    // flex-wrap: на узком экране и крупном шрифте кнопка и подпись не помещаются в строку и раздвигали страницу вбок
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <Button variant="secondary" icon="settings" onClick={onEssential}>
+        Обязательные категории
+      </Button>
+      <span className="flex items-center gap-1 text-xs text-muted">
+        Расчёт примерный
+        <InfoTip>
+          Расчёт приблизительный: привычные траты — среднее за прошлые месяцы, платежи по расписанию и долги уже учтены в прогнозе «Осталось на день».
+        </InfoTip>
+      </span>
+    </div>
+  );
   return (
     <Card aria-labelledby="goal-plan-title" data-testid="goal-plan" className="flex flex-col gap-3">
       <div>
@@ -95,49 +113,53 @@ export function GoalPlanCard({ base, forecast, day, leftThisMonthMinor, activeGo
       )}
       {day.catchUp?.kind === 'date' && soleGoal !== null && <ShiftDueButton goal={soleGoal} date={day.catchUp.date} today={forecast.today} />}
 
+      <SeasonalNote hints={seasonal} base={base} />
+
       {day.categories.length === 0 ? (
-        <p className="text-sm text-muted">{NO_HISTORY_TEXT}</p>
+        <>
+          <p className="text-sm text-muted">{NO_HISTORY_TEXT}</p>
+          {footer}
+        </>
       ) : (
         <>
-          {cuttable.length > 0 && (
-            <section aria-label="Что сократить">
-              <h4 className="mb-1 px-1 text-sm font-semibold text-muted">По категориям {until}</h4>
-              <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border/70">
-                {cuttable.map((c) => (
-                  <AdviceRow key={c.categoryId} c={c} base={base} categories={categories} />
-                ))}
-              </ul>
-            </section>
-          )}
-          {kept.length > 0 && (
-            <section aria-label="Обязательные траты">
-              <h4 className="mb-1 px-1 text-sm font-semibold text-muted">Обязательные — не трогаем</h4>
-              <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border/70">
-                {kept.map((c) => (
-                  <AdviceRow key={c.categoryId} c={c} base={base} categories={categories} />
-                ))}
-              </ul>
-            </section>
+          {/* Разбор длинный (на телефоне больше экрана): свёрнут, пока не нужен. Итог и вывод — выше, всегда на виду */}
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen((v) => !v)}
+            className="-mb-1 flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl text-left font-semibold"
+          >
+            <span>{hasCuts ? 'Что сократить по категориям' : 'Траты по категориям'}</span>
+            <Icon name="chevron" size={18} className={cn('shrink-0 text-muted transition-transform', open && 'rotate-90')} />
+          </button>
+          {open && (
+            <>
+              {cuttable.length > 0 && (
+                <section aria-label="Что сократить">
+                  <h4 className="mb-1 px-1 text-sm font-semibold text-muted">По категориям {until}</h4>
+                  <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border/70">
+                    {cuttable.map((c) => (
+                      <AdviceRow key={c.categoryId} c={c} base={base} categories={categories} />
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {kept.length > 0 && (
+                <section aria-label="Обязательные траты">
+                  <h4 className="mb-1 px-1 text-sm font-semibold text-muted">Обязательные — не трогаем</h4>
+                  <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border/70">
+                    {kept.map((c) => (
+                      <AdviceRow key={c.categoryId} c={c} base={base} categories={categories} />
+                    ))}
+                  </ul>
+                </section>
+              )}
+              <WhatIfList base={base} categories={categories} advice={day.categories} remainingMinor={remainingMinor} monthlyNeedMinor={monthlyNeedMinor} />
+              {footer}
+            </>
           )}
         </>
       )}
-
-      <SeasonalNote hints={seasonal} base={base} />
-
-      <WhatIfList base={base} categories={categories} advice={day.categories} remainingMinor={remainingMinor} monthlyNeedMinor={monthlyNeedMinor} />
-
-      {/* flex-wrap: на узком экране и крупном шрифте кнопка и подпись не помещаются в строку и раздвигали страницу вбок */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button variant="secondary" icon="settings" onClick={onEssential}>
-          Обязательные категории
-        </Button>
-        <span className="flex items-center gap-1 text-xs text-muted">
-          Расчёт примерный
-          <InfoTip>
-            Расчёт приблизительный: привычные траты — среднее за прошлые месяцы, платежи по расписанию и долги уже учтены в прогнозе «Осталось на день».
-          </InfoTip>
-        </span>
-      </div>
     </Card>
   );
 }

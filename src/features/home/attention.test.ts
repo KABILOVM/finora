@@ -84,7 +84,7 @@ describe('buildAttention: что требует внимания на «Глав
   });
 
   it('цели накопления из «Бюджетов»: одна — по имени, несколько — числом; ведёт в «Бюджеты», жёлтым', () => {
-    expect(buildAttention(input({ goalNudges: ['Отпуск'] }))[0]).toMatchObject({ kind: 'saving', text: 'Пора отложить на цель «Отпуск»', to: '/budgets', tone: 'warning' });
+    expect(buildAttention(input({ goalNudges: ['Отпуск'] }))[0]).toMatchObject({ kind: 'saving', text: 'Пора отложить на цель «Отпуск»', to: '/budgets?to=goals', tone: 'warning' });
     expect(buildAttention(input({ goalNudges: ['А', 'Б'] }))[0]?.text).toBe('Пора отложить на 2 цели');
     expect(buildAttention(input({ goalNudges: ['А', 'Б', 'В', 'Г', 'Д'] }))[0]?.text).toBe('Пора отложить на 5 целей');
     // без целей строки нет, а кошельки-накопления и цели живут отдельными строками

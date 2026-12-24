@@ -31,6 +31,9 @@ export function shouldAutoRefresh(status: RateServiceStatus, nowMs: number, trig
   return true;
 }
 
+/** Точно без сети. Тогда при запуске не пробуем: запросы заведомо не уйдут, а курсы обновятся сами по событию online. */
+const isOffline = (): boolean => typeof navigator !== 'undefined' && navigator.onLine === false;
+
 interface RatesContextValue {
   service: RateService;
   refresh: () => Promise<RefreshResult>;
@@ -86,7 +89,7 @@ export function RateServiceProvider({ service, autoRefresh = true, userId, child
     const run = (trigger: AutoRefreshTrigger): void => {
       if (shouldAutoRefresh(service.getStatus(), Date.now(), trigger)) void refresh();
     };
-    run('mount');
+    if (!isOffline()) run('mount');
     const onOnline = (): void => run('online');
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
