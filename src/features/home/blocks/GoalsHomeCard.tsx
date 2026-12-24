@@ -56,13 +56,13 @@ export default function GoalsHomeCard({ half = false }: { half?: boolean }) {
 
   return (
     <Card aria-labelledby="home-goals" data-testid="goals-card" className={blockCardClass(half)}>
-      <BlockTitle id="home-goals" to="/budgets" icon="invest" tone="bg-income/10 text-income" label="Цели накопления: открыть бюджеты" half={half}>
+      <BlockTitle id="home-goals" to="/budgets?to=goals" icon="invest" tone="bg-income/10 text-income" label="Цели накопления: открыть бюджеты" half={half}>
         {half ? 'Цели' : 'Цели накопления'}
       </BlockTitle>
       {!ready ? (
         <BlockBusy />
       ) : rows.length === 0 ? (
-        <BlockEmpty text="Целей пока нет." to="/budgets" action="Поставить цель" />
+        <BlockEmpty text="Целей пока нет." to="/budgets?to=goals" action="Поставить цель" />
       ) : (
         <>
           <ul className="mt-1.5 flex flex-col gap-2.5">

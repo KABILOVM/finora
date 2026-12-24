@@ -44,6 +44,9 @@ test.describe('66. Бюджеты: цель накопления и план т�
     await expect(plan).toBeVisible();
     await expect.poll(async () => norm(await plan.innerText())).toContain('С учётом целей можно тратить');
     await expect.poll(async () => norm(await plan.innerText())).toContain('сократите привычные траты');
+    // разбор по категориям свёрнут: раскрываем
+    await expect(plan.getByTestId('goal-advice-row')).toHaveCount(0);
+    await plan.getByRole('button', { name: 'Что сократить по категориям' }).click();
     const food = plan.getByTestId('goal-advice-row').filter({ hasText: 'Еда' });
     await expect(food).toHaveCount(1);
     await expect(food).toContainText('Не больше');

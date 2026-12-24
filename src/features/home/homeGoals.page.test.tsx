@@ -44,7 +44,7 @@ describe('«Главная»: цели накопления', () => {
     const line = byId('widget-goal-line')!;
     expect(norm(line.textContent)).toContain('С учётом целей');
     expect(norm(line.textContent)).toContain('в день');
-    expect(line.getAttribute('href')).toBe('/budgets');
+    expect(line.getAttribute('href')).toBe('/budgets?to=goals');
   });
 
   it('в «Требует внимания» — «Пора отложить на цель»: отложено меньше нужного во второй половине месяца', async () => {
