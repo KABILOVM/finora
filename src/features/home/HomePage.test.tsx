@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { write } from '@/app/testkit';
-import { findByRole, fire, screen, user, waitFor } from '@/components/testUtils';
+import { act, findByRole, fire, screen, user, waitFor } from '@/components/testUtils';
 import { formatMinor } from '@/domain/money';
 import type { RateLookup } from '@/rates/types';
 import type { Store } from '@/db';
@@ -80,6 +80,39 @@ async function readNotes(): Promise<string[]> {
   expect(notesDialog()).toBeNull();
   return items;
 }
+
+describe('живой график на карточке «Всего»', () => {
+  const chart = () => screen.getByRole('slider', { name: 'Остаток по дням' });
+  const label = () => text(document.querySelector('[data-testid="home-total-label"]'));
+  const amount = () => text(document.querySelector('[data-testid="home-total-amount"]'));
+
+  it('стрелкой назад: вместо «Всего» — вчерашний день и остаток на его конец; Escape возвращает сегодняшний итог', async () => {
+    await openHome();
+    expect(label()).toBe('Всего');
+    act(() => chart().focus());
+    await user.keyboard('{ArrowLeft}');
+    expect(label()).toBe('Вчера');
+    expect(amount()).toBe(`≈ ${fmt(489_850 - 498_750)}`); // без сегодняшних обеда (12,50) и аванса (5 000)
+    expect(norm(chart().getAttribute('aria-valuetext'))).toBe(`вчера: ${fmt(489_850 - 498_750)}`);
+    await user.keyboard('{Escape}');
+    expect(label()).toBe('Всего');
+    expect(amount()).toBe(`≈ ${fmt(489_850)}`);
+  });
+
+  it('нет курса валюты: сегодняшний итог точный, а сумма за прошлый день — с «≈» (операции в этой валюте её сдвигают)', async () => {
+    await openHome({ tables: [] });
+    expect(amount()).toBe(fmt(500_750));
+    act(() => chart().focus());
+    await user.keyboard('{ArrowLeft}');
+    expect(amount()).toBe(`≈ ${fmt(500_750 - 498_750)}`);
+  });
+
+  it('суммы скрыты глазом — графика и метки нет', async () => {
+    await openHome();
+    await user.click(screen.getByRole('button', { name: 'Скрыть суммы' }));
+    expect(screen.queryByRole('slider', { name: 'Остаток по дням' })).toBeNull();
+  });
+});
 
 describe('«Всего» и кошельки', () => {
   it('сумма по кошелькам в основной валюте с пометкой «≈»: доллары пересчитаны по курсу, остатки — в своей валюте', async () => {

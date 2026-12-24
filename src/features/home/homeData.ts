@@ -35,8 +35,21 @@ export function balanceSeries(
   return out;
 }
 
-/** Сглаженная линия по точкам для SVG 300×90: путь и высота последней точки (для маркера). */
-export function sparkPath(points: readonly number[], width = 300, height = 90): { d: string; lastY: number } {
+/** Размер рисунка графика на карточке «Всего» (в единицах viewBox; на экране он растягивается под блок). */
+export const SPARK_W = 300;
+export const SPARK_H = 64;
+
+export interface SparkPath {
+  /** Путь для <path d>. */
+  d: string;
+  /** Высота последней точки — для маркера на конце. */
+  lastY: number;
+  /** Высота каждой точки слева направо — для метки под пальцем (ChartScrub). */
+  ys: number[];
+}
+
+/** Сглаженная линия по точкам для SVG (по умолчанию 300×90). */
+export function sparkPath(points: readonly number[], width = 300, height = 90): SparkPath {
   const min = Math.min(...points);
   const max = Math.max(...points);
   const span = max - min;
@@ -53,5 +66,5 @@ export function sparkPath(points: readonly number[], width = 300, height = 90): 
     const [x3, y3] = pts[Math.min(pts.length - 1, i + 2)]!;
     d += ` C${f(x1 + (x2 - x0) / 6)} ${f(y1 + (y2 - y0) / 6)} ${f(x2 - (x3 - x1) / 6)} ${f(y2 - (y3 - y1) / 6)} ${f(x2)} ${f(y2)}`;
   }
-  return { d, lastY: pts[pts.length - 1]![1] };
+  return { d, lastY: pts[pts.length - 1]![1], ys: pts.map(([, y]) => y) };
 }

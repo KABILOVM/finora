@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
+import { ChartScrub } from '@/components/ChartScrub';
 import { Icon } from '@/components/Icon';
 import { Sheet } from '@/components/Sheet';
 import { addMinor, formatMinor } from '@/domain/money';
@@ -7,8 +8,10 @@ import { endSentence } from '@/features/transactions/txDisplay';
 import { ruDate } from '@/features/transactions/txForm';
 import { enteredNote } from '@/rates/enteredText';
 import type { WalletsTotal } from '@/rates/walletsTotal';
+import { addDays, formatDayInline, formatDayLabel } from '@/lib/dates';
 import { useFestive } from '@/season/useActiveSeason';
 import { HomeMoney, useHideAmounts } from './hideAmounts';
+import { SPARK_H, SPARK_W, sparkPath } from './homeData';
 import { Sparkline } from './Sparkline';
 import { useHomeFlow } from './useHomeFlow';
 
@@ -80,7 +83,8 @@ function monthNet(incomeMinor: Minor, expenseMinor: Minor): Minor | null {
 }
 
 /**
- * Верхняя карточка главной: «Всего», приход и расход месяца и график остатка за две недели фоном. Пояснения про курсы
+ * Верхняя карточка главной: «Всего», приход и расход месяца и живой график остатка за две недели: ведёшь по нему пальцем — вместо
+ * «Всего» стоит день и остаток на его конец, отпустил — снова сегодняшний итог. Пояснения про курсы
  * спрятаны за значок ⓘ; снаружи остаётся только короткая жёлтая строка, если часть денег не вошла в итог.
  */
 export function HomeHero({ total, base }: HomeHeroProps) {
@@ -88,6 +92,14 @@ export function HomeHero({ total, base }: HomeHeroProps) {
   const { hidden, toggle } = useHideAmounts();
   const [notesOpen, setNotesOpen] = useState(false);
   const festive = useFestive();
+  // день под пальцем на графике (номер точки); null — показываем сегодняшний итог
+  const [picked, setPicked] = useState<number | null>(null);
+  const series = hidden ? null : (flow?.series ?? null);
+  const path = useMemo(() => (series ? sparkPath(series, SPARK_W, SPARK_H) : null), [series]);
+  const today = flow?.today;
+  const dayOf = (index: number) => (series && today ? addDays(today, index - (series.length - 1)) : null);
+  const pickedMinor = picked === null ? null : (series?.[picked] ?? null);
+  const pickedDay = picked === null || pickedMinor === null ? null : dayOf(picked);
 
   const hasNotes = total !== null && (total.approximate || total.entered.length > 0 || total.missing.length > 0 || total.stale.length > 0);
   const stale = total !== null && total.stale.length > 0;
@@ -103,13 +115,6 @@ export function HomeHero({ total, base }: HomeHeroProps) {
       <span aria-hidden="true" className="hero-orb fx-loop pointer-events-none absolute -right-16 -top-28 h-64 w-64 animate-[backdrop-drift_9s_ease-in-out_infinite_alternate] rounded-full bg-white/15" />
       <span aria-hidden="true" className="hero-orb fx-loop pointer-events-none absolute -bottom-28 right-24 h-44 w-44 animate-[backdrop-drift_12s_ease-in-out_infinite_alternate-reverse] rounded-full bg-white/10" />
       <span aria-hidden="true" className="hero-lines pointer-events-none absolute inset-0" />
-      {/* График остатка за две недели — мягкой подложкой внизу карточки. */}
-      {flow?.series && !hidden && (
-        <div aria-hidden="true" className="hero-spark pointer-events-none absolute inset-x-3 bottom-1 text-white/60">
-          <Sparkline points={flow.series} fit />
-        </div>
-      )}
-
       {festive && (
         // место под лампы занято сразу: когда гирлянда загрузится, карточка не вырастет
         <div aria-hidden="true" className="hero-garland">
@@ -121,27 +126,44 @@ export function HomeHero({ total, base }: HomeHeroProps) {
       <div className="relative">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <p className="hero-label text-sm font-semibold opacity-90">Всего</p>
-            <button
-              type="button"
-              onClick={toggle}
-              aria-pressed={hidden}
-              aria-label={hidden ? 'Показать суммы' : 'Скрыть суммы'}
-              className="press tap-44 flex h-9 w-9 items-center justify-center rounded-full bg-white/15 hover:bg-white/25"
-            >
-              <Icon name={hidden ? 'eye-off' : 'eye'} size={17} />
-            </button>
-            {hasNotes && (
+            <p className="hero-label relative whitespace-nowrap text-sm font-semibold opacity-90">
+              {pickedDay === null ? (
+                <span data-testid="home-total-label">Всего</span>
+              ) : (
+                <>
+                  {/* место остаётся за словом «Всего», день ложится поверх: шапка карточки не прыгает под пальцем */}
+                  <span aria-hidden="true" className="invisible">
+                    Всего
+                  </span>
+                  <span data-testid="home-total-label" className="absolute inset-y-0 left-0">
+                    {formatDayLabel(pickedDay, today)}
+                  </span>
+                </>
+              )}
+            </p>
+            {/* пока ведут по графику, кнопки уступают место подписи дня: она длиннее «Всего» */}
+            <div className={`flex items-center gap-2 transition-opacity ${pickedDay === null ? '' : 'opacity-0'}`}>
               <button
                 type="button"
-                onClick={() => setNotesOpen(true)}
-                aria-label="Как посчитан итог"
-                className="press tap-44 relative flex h-9 w-9 items-center justify-center rounded-full bg-white/15 hover:bg-white/25"
+                onClick={toggle}
+                aria-pressed={hidden}
+                aria-label={hidden ? 'Показать суммы' : 'Скрыть суммы'}
+                className="press tap-44 flex h-9 w-9 items-center justify-center rounded-full bg-white/15 hover:bg-white/25"
               >
-                <Icon name="info" size={17} />
-                {stale && <span aria-hidden="true" className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-amber-300 ring-2 ring-hero" />}
+                <Icon name={hidden ? 'eye-off' : 'eye'} size={17} />
               </button>
-            )}
+              {hasNotes && (
+                <button
+                  type="button"
+                  onClick={() => setNotesOpen(true)}
+                  aria-label="Как посчитан итог"
+                  className="press tap-44 relative flex h-9 w-9 items-center justify-center rounded-full bg-white/15 hover:bg-white/25"
+                >
+                  <Icon name="info" size={17} />
+                  {stale && <span aria-hidden="true" className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-amber-300 ring-2 ring-hero" />}
+                </button>
+              )}
+            </div>
           </div>
           {net !== null && (
             <div data-testid="home-flow-net" className="hero-net min-w-0 rounded-2xl bg-white/[0.13] px-3 py-1.5 text-right leading-tight backdrop-blur">
@@ -154,9 +176,10 @@ export function HomeHero({ total, base }: HomeHeroProps) {
         {total ? (
           <>
             {/* Размер цифр плавно уменьшается на узком экране: длинная сумма не должна уходить за край (и обрезаться). */}
-            <p className="hero-amount num-xl mt-2 text-[clamp(2rem,10.5vw,3.25rem)] font-extrabold">
-              {total.approximate && <span title="Приблизительно: часть денег пересчитана по курсу">≈ </span>}
-              <HomeMoney minor={total.totalMinor} currency={base} tone="none" animated />
+            <p data-testid="home-total-amount" className="hero-amount num-xl mt-2 text-[clamp(2rem,10.5vw,3.25rem)] font-extrabold">
+              {/* прошлый день считается назад по операциям, а среди них есть и те, что в валюте без курса: в итог она не вошла */}
+              {(total.approximate || (pickedDay !== null && total.missing.length > 0)) && <span title="Приблизительно: часть денег пересчитана по курсу">≈ </span>}
+              <HomeMoney minor={total.totalMinor} override={pickedMinor} currency={base} tone="none" animated />
             </p>
             {flow && (
               <div className="hero-stats mt-4 flex flex-wrap gap-2">
@@ -182,9 +205,21 @@ export function HomeHero({ total, base }: HomeHeroProps) {
         ) : (
           <p className="mt-1 text-4xl font-bold">—</p>
         )}
-        {/* Место под график: он лежит подложкой, а подписи сверху его не закрывают. */}
-        {flow?.series && !hidden && <div aria-hidden="true" className="hero-spark-gap h-[4.25rem]" />}
+        {/* Место под график: он стоит под подписями и не заходит за них. Высоты — .hero-spark и .hero-spark-gap в look.css. */}
+        {path && <div aria-hidden="true" className="hero-spark-gap" />}
       </div>
+      {path && series && today && (
+        <div className="hero-spark absolute inset-x-3 bottom-1 text-white">
+          <Sparkline path={path} className="text-white/60" />
+          <ChartScrub
+            ys={path.ys.map((y) => y / SPARK_H)}
+            label="Остаток по дням"
+            valueText={(i) => `${formatDayInline(dayOf(i) ?? today, today)}: ${formatMinor(series[i] ?? 0, base)}`}
+            active={picked}
+            onActive={setPicked}
+          />
+        </div>
+      )}
 
       {total && (
         <Sheet open={notesOpen} onClose={() => setNotesOpen(false)} title="Как посчитан итог">

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { findByRole, screen, user, waitFor } from '@/components/testUtils';
+import { act, findByRole, screen, user, waitFor } from '@/components/testUtils';
 import type { Store } from '@/db';
 import { formatMinor } from '@/domain/money';
 import {
@@ -352,6 +352,18 @@ describe('«Чистый капитал»', () => {
     expect(by['2025-11']).toBe(fmt(0));
     expect(tid('balance-line')).not.toBeNull();
     expect(text(document.body)).toContain('Долги в историю не входят');
+  });
+
+  it('живой график: под заголовком — текущий месяц и сумма, стрелка назад показывает прошлый', async () => {
+    await openPage();
+    const now = () => text(tid('balance-line-now'));
+    expect(now()).toBe(`Октябрь 2026 · ${fmt(489_850)}`);
+    const chart = screen.getByRole('slider', { name: 'Деньги в кошельках по месяцам' });
+    act(() => chart.focus());
+    await user.keyboard('{ArrowLeft}');
+    expect(now()).toBe(`Сентябрь 2026 · ${fmt(2_300)}`);
+    act(() => chart.blur());
+    expect(now()).toBe(`Октябрь 2026 · ${fmt(489_850)}`);
   });
 
   it('капитал не зависит от выбранного месяца', async () => {

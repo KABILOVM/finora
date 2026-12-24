@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { summarizeMonth, useStore } from '@/db';
-import type { CurrencyCode, Minor } from '@/domain/types';
+import type { CurrencyCode, IsoDate, Minor } from '@/domain/types';
 import { addDays, monthKey } from '@/lib/dates';
 import { useToday } from '@/recurring/useToday';
 import { balanceSeries } from './homeData';
@@ -11,6 +11,8 @@ export interface HomeFlow {
   expenseMinor: Minor;
   /** Остаток по дням за две недели (от старой точки к сегодняшней) или null, если посчитать нельзя. */
   series: Minor[] | null;
+  /** День последней точки графика. */
+  today: IsoDate;
 }
 
 /** Данные для верхней карточки главной: итоги месяца и график остатка. */
@@ -45,6 +47,6 @@ export function useHomeFlow(endMinor: Minor | null, base: CurrencyCode): HomeFlo
         series = null;
       }
     }
-    return { incomeMinor, expenseMinor, series };
+    return { incomeMinor, expenseMinor, series, today };
   }, [store, endMinor, base, today]);
 }

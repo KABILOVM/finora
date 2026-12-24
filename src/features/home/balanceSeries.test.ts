@@ -60,6 +60,12 @@ describe('sparkPath: линия графика', () => {
     expect(lastY).toBeLessThan(45);
   });
 
+  it('отдаёт высоту каждой точки: по ним ставится метка под пальцем', () => {
+    const { ys, lastY } = sparkPath([0, 30, 15], 300, 90);
+    expect(ys).toEqual([80, 16, 48]);
+    expect(ys[ys.length - 1]).toBe(lastY);
+  });
+
   it('одна точка не ломает расчёт', () => {
     expect(() => sparkPath([7])).not.toThrow();
   });
