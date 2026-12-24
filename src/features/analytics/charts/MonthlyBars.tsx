@@ -254,25 +254,28 @@ export function MonthlyBars({ points, base, selected, onSelect }: MonthlyBarsPro
           <span className="h-2.5 w-2.5 rounded-sm bg-expense" /> Расходы
         </span>
       </div>
-      <table className="sr-only">
-        <caption>Доходы и расходы по месяцам</caption>
-        <thead>
-          <tr>
-            <th scope="col">Месяц</th>
-            <th scope="col">Доходы</th>
-            <th scope="col">Расходы</th>
-          </tr>
-        </thead>
-        <tbody>
-          {points.map((p) => (
-            <tr key={p.month}>
-              <th scope="row">{p.month}</th>
-              <td>{formatMinor(p.incomeMinor, base)}</td>
-              <td>{formatMinor(p.expenseMinor, base)}</td>
+      {/* sr-only на обёртке: высоту самой таблицы «1px» не ограничивает, и внизу страницы оставалась пустота */}
+      <div className="sr-only">
+        <table>
+          <caption>Доходы и расходы по месяцам</caption>
+          <thead>
+            <tr>
+              <th scope="col">Месяц</th>
+              <th scope="col">Доходы</th>
+              <th scope="col">Расходы</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {points.map((p) => (
+              <tr key={p.month}>
+                <th scope="row">{p.month}</th>
+                <td>{formatMinor(p.incomeMinor, base)}</td>
+                <td>{formatMinor(p.expenseMinor, base)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

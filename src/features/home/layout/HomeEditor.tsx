@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/Button';
+import { useWideScreen } from '@/components/Columns';
 import { Card } from '@/components/Card';
 import { Glyph } from '@/components/Glyph';
 import { PageHeader } from '@/components/PageHeader';
@@ -104,6 +105,7 @@ export default function HomeEditor({ home: text, base }: { home: string | null; 
   const preset = matchPreset(current === null ? null : items);
 
   const [live, setLive] = useState('');
+  const wide = useWideScreen();
   const [pickingCurrencies, setPickingCurrencies] = useState(false);
   const [drag, setDrag] = useState<DragView | null>(null);
   const memory = useRef<DragMemory | null>(null);
@@ -430,6 +432,11 @@ export default function HomeEditor({ home: text, base }: { home: string | null; 
         )}
       </div>
       <p className="px-1 pb-2 text-sm text-muted">Раскладка сохраняется сама и появляется на всех ваших устройствах.</p>
+      {wide && (
+        <p className="px-1 pb-2 text-sm text-muted" data-testid="home-edit-columns">
+          На этом экране главная стоит в две колонки: слева деньги и операции, справа остальное. Порядок действует внутри колонки.
+        </p>
+      )}
       {pickingCurrencies && (
         <Suspense fallback={null}>
           <RatesCurrencySheet

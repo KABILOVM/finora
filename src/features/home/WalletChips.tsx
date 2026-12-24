@@ -13,6 +13,7 @@ export interface WalletChipsProps {
 /**
  * Кошельки лентой небольших карточек (значок, название, остаток), листается пальцем. Карточка ведёт в операции этого кошелька и слегка
  * подсвечена цветом кошелька (--w, см. .wallet-card в look.css). У накопления с целью — тонкая полоска прогресса внизу.
+ * На планшете лента переносится на новые строки, а в колонке компьютера карточки стоят по две в ряд.
  * Карточки появляются по очереди с пружиной, остатки «набегают».
  */
 export function WalletChips({ wallets, balances }: WalletChipsProps) {
@@ -23,7 +24,7 @@ export function WalletChips({ wallets, balances }: WalletChipsProps) {
       <h2 id="home-wallets" className="sr-only">
         Кошельки
       </h2>
-      <ul className="scroll-x-quiet -mx-4 flex snap-x scroll-px-4 gap-2.5 px-4 pb-2 pt-0.5 md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
+      <ul className="scroll-x-quiet -mx-4 flex snap-x scroll-px-4 gap-2.5 px-4 pb-2 pt-0.5 md:mx-0 md:flex-wrap md:overflow-visible md:px-0 xl:grid xl:grid-cols-2">
         {wallets.map((w, i) => {
           const balance = balances.get(w.id) ?? 0;
           const percent = goalPercent.get(w.id);

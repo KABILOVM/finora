@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { addTx, dismissToasts, expect, goSection, norm, openApp, shot, sheet, tapAmount, test } from '../helpers';
+import { addTx, dismissToasts, expect, goSection, isPhone, norm, openApp, shot, sheet, tapAmount, test } from '../helpers';
 
 /** «Сегодня» закреплено: 15 октября 2026, 14:00 в Душанбе. */
 const NOW = new Date('2026-10-15T09:00:00Z');
@@ -154,8 +154,10 @@ test.describe('48. Настройка главной', () => {
     await shot(page, '48-editor-changed', testInfo);
 
     await closeEditor(page);
+    // на компьютере две колонки: кошельки справа, поэтому «выше операций» видно только одним столбцом, на телефоне
+    const arranged = isPhone(page) ? ['hero', 'debts', 'wallets', 'recent', 'budgets'] : ['hero', 'debts', 'recent', 'wallets', 'budgets'];
     // блок долгов подгружается отдельным файлом — ждём, пока он появится
-    await expect.poll(() => homeBlocks(page)).toEqual(['hero', 'debts', 'wallets', 'recent', 'budgets']);
+    await expect.poll(() => homeBlocks(page)).toEqual(arranged);
     await expect(page.getByTestId('home-rates')).toHaveCount(0);
     await expect(page.getByTestId('home-weather')).toHaveCount(0);
     expect(norm(await page.getByTestId('home-debts-lent').innerText())).toBe('Мне должны 300 с.');
@@ -165,7 +167,7 @@ test.describe('48. Настройка главной', () => {
     // раскладка лежит в настройках: после перезагрузки главная та же
     await page.reload();
     await expect(page.getByTestId('home-total')).toBeVisible();
-    await expect.poll(() => homeBlocks(page)).toEqual(['hero', 'debts', 'wallets', 'recent', 'budgets']);
+    await expect.poll(() => homeBlocks(page)).toEqual(arranged);
 
     // блок долгов ведёт в «Долги» на свою вкладку
     await page.getByTestId('home-debts-lent').click();

@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { Button } from '@/components/Button';
+import { Columns, type ColumnsProps } from '@/components/Columns';
 import { FilterBar } from '@/components/filters/FilterBar';
 import type { FilterField } from '@/components/filters/filterState';
 import { Skeleton } from '@/components/Skeleton';
@@ -59,42 +60,34 @@ export function PeriodsView({ params, today, onChange }: PeriodsViewProps) {
   const [asked, setAsked] = useState<UUID | null>(null);
   const problem = selection.kind === 'custom' ? customProblem(selection.from, selection.to, today) : null;
 
-  const controls = <PeriodControls selection={selection} onChange={onChange} today={today} dateError={problem} />;
+  // на широком экране переключатели встают в сетку страницы рядом с вкладками, всё остальное — под ними на обе колонки
+  const frame = (body: ReactNode) => (
+    <>
+      <PeriodControls selection={selection} onChange={onChange} today={today} dateError={problem} />
+      <div className="xl:col-span-2">{body}</div>
+    </>
+  );
 
   if (!period) {
-    return (
-      <>
-        {controls}
-        <p role="status" className="py-8 text-center text-muted">
-          Выберите правильные даты — и здесь появится отчёт.
-        </p>
-      </>
+    return frame(
+      <p role="status" className="py-8 text-center text-muted">
+        Выберите правильные даты — и здесь появится отчёт.
+      </p>,
     );
   }
   if (state === undefined || categories === undefined) {
-    return (
-      <>
-        {controls}
-        <Loading />
-      </>
-    );
+    return frame(<Loading />);
   }
   if (state === null) {
-    return (
-      <>
-        {controls}
-        <p role="status" className="py-10 text-center text-muted">
-          Настройки ещё не загружены
-        </p>
-      </>
+    return frame(
+      <p role="status" className="py-10 text-center text-muted">
+        Настройки ещё не загружены
+      </p>,
     );
   }
   if ('overflow' in state) {
-    return (
-      <>
-        {controls}
-        <EmptyState icon="alert" title="Суммы слишком большие" text="Их не получилось сложить без потери точности. Проверьте данные." />
-      </>
+    return frame(
+      <EmptyState icon="alert" title="Суммы слишком большие" text="Их не получилось сложить без потери точности. Проверьте данные." />,
     );
   }
 
@@ -104,11 +97,8 @@ export function PeriodsView({ params, today, onChange }: PeriodsViewProps) {
   const nothing =
     current.incomeMinor === 0 && current.expenseMinor === 0 && current.excludedCount === 0 && (compare === null || (compare.summary.incomeMinor === 0 && compare.summary.expenseMinor === 0));
   if (nothing) {
-    return (
-      <>
-        {controls}
-        <EmptyState icon="chart" title="За этот период нет операций" text="Выберите другие даты или внесите операции — здесь появятся итоги, норма сбережений и категории." />
-      </>
+    return frame(
+      <EmptyState icon="chart" title="За этот период нет операций" text="Выберите другие даты или внесите операции — здесь появятся итоги, норма сбережений и категории." />,
     );
   }
   // Фильтр сужает только список «Расходы по категориям»; итоги, доходы, «По месяцам» и «Итоги года» остаются по всем операциям.
@@ -129,25 +119,35 @@ export function PeriodsView({ params, today, onChange }: PeriodsViewProps) {
     report.period.kind === 'year'
       ? wrappedCards(report, wrappedFacts(rows, report.period, base), (id) => (id === null ? 'Без категории' : budgetLabel(id, categories).name), today)
       : [];
-  return (
-    <>
-      {controls}
-      <div className="stagger flex flex-col gap-4">
-        <PeriodSummaryCard report={report} base={base} mode={mode} />
-        {cards.length > 0 && (
-          <Button variant="secondary" icon="stars" fullWidth onClick={() => setWrapped(true)} data-testid="open-wrapped">
-            {report.period.partial ? `Итоги ${report.period.from.slice(0, 4)} года на сегодня` : `Итоги ${report.period.from.slice(0, 4)} года карточками`}
-          </Button>
-        )}
-        <IncomeFlowCard summary={current} categories={categories} base={base} />
-        {filterFields.length > 0 && (
-          <FilterBar
-            title="Фильтр по категории"
-            fields={filterFields}
-            values={{ category: filterId ?? '' }}
-            onChange={(v) => setAsked(v['category'] === undefined || v['category'] === '' ? null : v['category'])}
-          />
-        )}
+  // одним столбцом — сверху вниз; на широком экране слева итог и расходы, справа доходы и месяцы
+  const blocks: ColumnsProps['blocks'] = [
+    { id: 'summary', side: 'main', node: <PeriodSummaryCard report={report} base={base} mode={mode} /> },
+    cards.length > 0 && {
+      id: 'wrapped',
+      side: 'main',
+      node: (
+        <Button variant="secondary" icon="stars" fullWidth onClick={() => setWrapped(true)} data-testid="open-wrapped">
+          {report.period.partial ? `Итоги ${report.period.from.slice(0, 4)} года на сегодня` : `Итоги ${report.period.from.slice(0, 4)} года карточками`}
+        </Button>
+      ),
+    },
+    { id: 'flow', side: 'aside', node: <IncomeFlowCard summary={current} categories={categories} base={base} /> },
+    filterFields.length > 0 && {
+      id: 'filter',
+      side: 'main',
+      node: (
+        <FilterBar
+          title="Фильтр по категории"
+          fields={filterFields}
+          values={{ category: filterId ?? '' }}
+          onChange={(v) => setAsked(v['category'] === undefined || v['category'] === '' ? null : v['category'])}
+        />
+      ),
+    },
+    {
+      id: 'expenses',
+      side: 'main',
+      node: (
         <Section id="period-expenses" title="Расходы по категориям">
           {filterName !== null && (
             <p className="mb-2 text-sm text-muted" data-testid="period-filter-note">
@@ -160,21 +160,38 @@ export function PeriodsView({ params, today, onChange }: PeriodsViewProps) {
             <PeriodCategories key={resetKey} deltas={expenseDeltas} categories={categories} base={base} totalMinor={current.expenseMinor} kind="expense" phrase={phrase} />
           )}
         </Section>
-        {report.incomeDeltas.length > 0 && (
-          <Section id="period-incomes" title="Доходы по категориям">
-            <PeriodCategories key={resetKey} deltas={report.incomeDeltas} categories={categories} base={base} totalMinor={current.incomeMinor} kind="income" phrase={phrase} />
-          </Section>
-        )}
-        {current.months.length >= 2 && (
-          <Section id="period-months" title="По месяцам">
-            <PeriodMonths points={current.months} base={base} />
-          </Section>
-        )}
-        {current.months.length >= 2 && <PeriodHighlights summary={current} categories={categories} base={base} />}
-      </div>
+      ),
+    },
+    report.incomeDeltas.length > 0 && {
+      id: 'incomes',
+      side: 'aside',
+      node: (
+        <Section id="period-incomes" title="Доходы по категориям">
+          <PeriodCategories key={resetKey} deltas={report.incomeDeltas} categories={categories} base={base} totalMinor={current.incomeMinor} kind="income" phrase={phrase} />
+        </Section>
+      ),
+    },
+    current.months.length >= 2 && {
+      id: 'months',
+      side: 'aside',
+      node: (
+        <Section id="period-months" title="По месяцам">
+          <PeriodMonths points={current.months} base={base} />
+        </Section>
+      ),
+    },
+    current.months.length >= 2 && {
+      id: 'highlights',
+      side: 'aside',
+      node: <PeriodHighlights summary={current} categories={categories} base={base} />,
+    },
+  ];
+  return frame(
+    <>
+      <Columns blocks={blocks} className="stagger flex flex-col gap-4 xl:gap-5" />
       {wrapped && cards.length > 0 && (
         <WrappedSheet title={`Итоги ${report.period.from.slice(0, 4)} года`} cards={cards} base={base} onClose={() => setWrapped(false)} />
       )}
-    </>
+    </>,
   );
 }

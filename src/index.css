@@ -4620,6 +4620,17 @@ html[data-skin] .skin-hero::after {
     gap: 1.25rem;
   }
 }
+/* Экран компьютера (components/Columns.tsx): страница с двумя колонками шире обычной. В колонке шириной с телефон компактные
+   карточки парами не ставим: половина колонки им тесна. */
+@media (min-width: 1280px) {
+  #main:has([data-wide]) {
+    max-width: 72rem;
+  }
+  [data-home-grid][data-col] > [data-size='half-wide'],
+  html[data-skin='bento'] [data-home-grid][data-col] > [data-bento='half'] {
+    flex: 0 0 100%;
+  }
+}
 /* Долгое нажатие на блок главной открывает его меню (features/home/layout/useLongPress.ts): пока палец держат, браузер не должен
    выделять текст и показывать своё меню ссылки. Только для пальца: мышью текст выделяется как обычно. */
 @media (pointer: coarse) {

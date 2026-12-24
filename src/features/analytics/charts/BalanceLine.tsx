@@ -57,17 +57,20 @@ export function BalanceLine({ points, base }: { points: readonly MonthBalance[];
         <span>{monthShort(first.month)}</span>
         <span className="font-semibold text-text">{monthShort(last.month)}</span>
       </div>
-      <table className="sr-only">
-        <caption>Деньги в кошельках по месяцам</caption>
-        <tbody>
-          {points.map((p) => (
-            <tr key={p.month}>
-              <th scope="row">{p.month}</th>
-              <td>{formatMinor(p.balanceMinor, base)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {/* sr-only на обёртке: высоту самой таблицы «1px» не ограничивает, и внизу страницы оставалась пустота */}
+      <div className="sr-only">
+        <table>
+          <caption>Деньги в кошельках по месяцам</caption>
+          <tbody>
+            {points.map((p) => (
+              <tr key={p.month}>
+                <th scope="row">{p.month}</th>
+                <td>{formatMinor(p.balanceMinor, base)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

@@ -666,7 +666,7 @@ html[data-look='legacy'] .hero-net {
 }
 html[data-look='legacy'] .hero-amount {
   margin-top: 0.125rem;
-  font-size: clamp(1.75rem, 9vw, 2.75rem);
+  font-size: min(var(--hero-fit, 9rem), clamp(1.75rem, 9vw, 2.75rem));
   letter-spacing: -0.025em;
   line-height: 1.25;
 }
@@ -1298,7 +1298,27 @@ html[data-skin='bento'] .card {
 }
 /* У образов с рисунком на карточке «Всего» сумма чуть меньше: рисунку остаётся место справа. */
 html[data-skin] .hero-amount {
-  font-size: clamp(1.75rem, 9vw, 2.75rem);
+  font-size: min(var(--hero-fit, 9rem), clamp(1.75rem, 9vw, 2.75rem));
+}
+/* Длинная сумма: цифры мельчают ровно настолько, чтобы строка (--len знаков) поместилась в карточку. --digit — средняя ширина знака
+   в долях размера: у «Классики» 0,52, у образов со своим шрифтом до 0,565, у терминала ещё и курсор в конце строки.
+   Браузер без единиц cqw берёт обычный размер. */
+.hero-fit {
+  container-type: inline-size;
+}
+@supports (width: 1cqw) {
+  .hero-fit > .hero-amount {
+    --hero-fit: calc(100cqw / (var(--len) * var(--digit, 0.53)));
+  }
+}
+html[data-look='legacy'] .hero-fit {
+  --digit: 0.545;
+}
+html[data-skin] .hero-fit {
+  --digit: 0.575;
+}
+html[data-hero='terminal'] .hero-fit {
+  --digit: 0.64;
 }
 
 /* ───────────────────────── Графики ───────────────────────── */

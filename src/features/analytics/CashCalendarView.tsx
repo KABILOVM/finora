@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { InfoTip } from '@/components/InfoTip';
 import { Card } from '@/components/Card';
+import { Columns, type ColumnsProps } from '@/components/Columns';
 import { EmptyState } from '@/components/EmptyState';
 import { MoneyText } from '@/components/MoneyText';
 import { CALENDAR_DAYS, type CalendarEvent, type CashCalendarOk } from '@/domain/cashCalendar';
@@ -116,54 +117,75 @@ export function CashCalendarView() {
   const c = calendar;
   const verdict = verdictText(c);
   const usualKnown = c.usualPerDayMinor !== null;
-  return (
-    <div className="stagger flex flex-col gap-4">
-      <Card aria-label="Итог календаря" data-testid="calendar-summary" className="!py-4 md:!p-5">
-        <p className="text-sm text-muted">Деньги на руках сейчас</p>
-        <p className="mt-0.5 text-[clamp(1.75rem,8vw,2.25rem)] font-extrabold leading-tight tracking-tight" data-testid="calendar-start">
-          {c.approximate && <span title="Приблизительно: часть сумм пересчитана по курсу или не вошла в расчёт">≈ </span>}
-          <MoneyText minor={c.startMinor} currency={c.base} tone={c.startMinor < 0 ? 'expense' : 'none'} />
-        </p>
-        <p className="mt-0.5 text-sm text-muted" data-testid="calendar-end">
-          К {shortDay(c.endDate)} будет <span className="money font-semibold text-text">{formatMinor(c.endMinor, c.base)}</span>
-        </p>
-        <p className={`mt-2 text-sm font-medium ${verdict.bad ? 'text-danger' : 'text-income'}`} data-testid="calendar-verdict" role={verdict.bad ? 'alert' : undefined}>
-          {verdict.text}
-        </p>
-        {c.skipped.length > 0 && <p className="mt-2 text-sm font-medium text-warning">Не вошло в расчёт — нет курса: {endSentence(skippedText(c.skipped))}</p>}
-        {c.unknownWalletPayments > 0 && (
-          <p className="mt-2 text-sm font-medium text-warning">
-            Не удалось учесть {c.unknownWalletPayments} {pluralRu(c.unknownWalletPayments, 'платёж', 'платежа', 'платежей')}: кошелёк не найден.
+  // на широком экране слева итог и график, справа — что учитывать и события по дням
+  const blocks: ColumnsProps['blocks'] = [
+    {
+      id: 'summary',
+      side: 'main',
+      node: (
+        <Card aria-label="Итог календаря" data-testid="calendar-summary" className="!py-4 md:!p-5">
+          <p className="text-sm text-muted">Деньги на руках сейчас</p>
+          <p className="mt-0.5 text-[clamp(1.75rem,8vw,2.25rem)] font-extrabold leading-tight tracking-tight" data-testid="calendar-start">
+            {c.approximate && <span title="Приблизительно: часть сумм пересчитана по курсу или не вошла в расчёт">≈ </span>}
+            <MoneyText minor={c.startMinor} currency={c.base} tone={c.startMinor < 0 ? 'expense' : 'none'} />
           </p>
-        )}
-      </Card>
-
-      <Card aria-label="Настройки календаря" className="!py-3 md:!p-5">
-        <Check
-          id="cal-usual"
-          checked={includeUsual && usualKnown}
-          disabled={!usualKnown}
-          onChange={setIncludeUsual}
-          label="Тратить как обычно"
-          hint={usualKnown ? `Каждый день минус ${formatMinor(c.usualPerDayMinor ?? 0, c.base)}` : 'Пока нет истории расходов, считать нечем'}
-          info="Столько в среднем уходит на повседневные траты, без регулярных платежей."
-        />
-        <Check id="cal-receivables" checked={includeReceivables} onChange={setIncludeReceivables} label="Мне вернут долги в срок" info="Остаток долга «мне должны» придёт в день срока. Это только ожидание." />
-      </Card>
-
-      <Card aria-labelledby="calendar-chart-title" className="!py-4 md:!p-5">
-        <h2 id="calendar-chart-title" className="mb-3 text-base font-semibold">
-          Деньги на руках по дням
-        </h2>
-        <BalanceDays days={c.days} base={c.base} />
-      </Card>
-
-      <Card aria-labelledby="calendar-events-title" className="!py-4 md:!p-5">
-        <h2 id="calendar-events-title" className="mb-3 text-base font-semibold">
-          Что будет по дням
-        </h2>
-        <Days c={c} />
-      </Card>
-    </div>
-  );
+          <p className="mt-0.5 text-sm text-muted" data-testid="calendar-end">
+            К {shortDay(c.endDate)} будет <span className="money font-semibold text-text">{formatMinor(c.endMinor, c.base)}</span>
+          </p>
+          <p className={`mt-2 text-sm font-medium ${verdict.bad ? 'text-danger' : 'text-income'}`} data-testid="calendar-verdict" role={verdict.bad ? 'alert' : undefined}>
+            {verdict.text}
+          </p>
+          {c.skipped.length > 0 && <p className="mt-2 text-sm font-medium text-warning">Не вошло в расчёт — нет курса: {endSentence(skippedText(c.skipped))}</p>}
+          {c.unknownWalletPayments > 0 && (
+            <p className="mt-2 text-sm font-medium text-warning">
+              Не удалось учесть {c.unknownWalletPayments} {pluralRu(c.unknownWalletPayments, 'платёж', 'платежа', 'платежей')}: кошелёк не найден.
+            </p>
+          )}
+        </Card>
+      ),
+    },
+    {
+      id: 'options',
+      side: 'aside',
+      node: (
+        <Card aria-label="Настройки календаря" className="!py-3 md:!p-5">
+          <Check
+            id="cal-usual"
+            checked={includeUsual && usualKnown}
+            disabled={!usualKnown}
+            onChange={setIncludeUsual}
+            label="Тратить как обычно"
+            hint={usualKnown ? `Каждый день минус ${formatMinor(c.usualPerDayMinor ?? 0, c.base)}` : 'Пока нет истории расходов, считать нечем'}
+            info="Столько в среднем уходит на повседневные траты, без регулярных платежей."
+          />
+          <Check id="cal-receivables" checked={includeReceivables} onChange={setIncludeReceivables} label="Мне вернут долги в срок" info="Остаток долга «мне должны» придёт в день срока. Это только ожидание." />
+        </Card>
+      ),
+    },
+    {
+      id: 'chart',
+      side: 'main',
+      node: (
+        <Card aria-labelledby="calendar-chart-title" className="!py-4 md:!p-5">
+          <h2 id="calendar-chart-title" className="mb-3 text-base font-semibold">
+            Деньги на руках по дням
+          </h2>
+          <BalanceDays days={c.days} base={c.base} />
+        </Card>
+      ),
+    },
+    {
+      id: 'days',
+      side: 'aside',
+      node: (
+        <Card aria-labelledby="calendar-events-title" className="!py-4 md:!p-5">
+          <h2 id="calendar-events-title" className="mb-3 text-base font-semibold">
+            Что будет по дням
+          </h2>
+          <Days c={c} />
+        </Card>
+      ),
+    },
+  ];
+  return <Columns blocks={blocks} className="stagger flex flex-col gap-4 xl:gap-5" />;
 }

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { buttonClasses } from '@/components/Button';
+import { useWideScreen, type ColumnSide } from '@/components/Columns';
 import { EmptyState } from '@/components/EmptyState';
 import { Icon } from '@/components/Icon';
 import { InstallHint } from '@/components/InstallHint';
@@ -114,13 +115,20 @@ export default function HomePage() {
   });
   // место под строку-совет погоды: отдельная строка под рядом с погодой, когда та стоит половиной (см. adviceAnchor)
   const [adviceSlot, setAdviceSlot] = useState<HTMLElement | null>(null);
-  const adviceAt = useMemo(() => adviceAnchor(slots), [slots]);
+  // на широком экране блоки стоят двумя колонками, если показать есть что в обеих
+  const wideScreen = useWideScreen();
+  const twoSided = slots.some((s) => s.block.side === 'main') && slots.some((s) => s.block.side === 'aside');
+  const columns = wideScreen && twoSided;
+  const adviceAfter = useMemo(() => {
+    const row = columns ? slots.filter((s) => s.block.side === homeBlock('weather')?.side) : slots;
+    return row[adviceAnchor(row)]?.block.id;
+  }, [slots, columns]);
 
   if (!wallets || !balances || settings === undefined || !walletIndex || !categoryIndex) {
     return (
       <>
         <PageHeader title="Главная" />
-        <p role="status" className="py-10 text-center text-muted">
+        <p role="status" data-wide className="py-10 text-center text-muted">
           Загрузка…
         </p>
       </>
@@ -223,7 +231,7 @@ export default function HomePage() {
       case 'rates':
         return <RatesCard base={base} {...(slot.cur ? { currencies: slot.cur } : {})} />;
       case 'weather':
-        return adviceAt < 0 ? <WeatherCard /> : <WeatherCard adviceSlot={adviceSlot} />;
+        return adviceAfter === undefined ? <WeatherCard /> : <WeatherCard adviceSlot={adviceSlot} />;
       case 'wallets':
         return <WalletChips wallets={wallets} balances={balances} />;
       case 'budgets':
@@ -282,26 +290,39 @@ export default function HomePage() {
         first,
       ]
     : [first];
-  const nodes: ReactNode[] = slots.some((s) => s.block.id === 'hero') ? [] : [...top];
-  slots.forEach((slot, i) => {
+  const nodes: Record<ColumnSide, ReactNode[]> = { main: slots.some((s) => s.block.id === 'hero') ? [] : [...top], aside: [] };
+  slots.forEach((slot) => {
+    // одним столбцом — всё подряд в одном списке
+    const list = nodes[columns ? slot.block.side : 'main'];
     const width = widthOf(slot);
-    nodes.push(
+    list.push(
       <div key={slot.block.id} data-home-block={slot.block.id} {...WIDTH_ATTRS[width]}>
         {render(slot, width === 'half')}
       </div>,
     );
-    if (slot.block.id === 'hero') nodes.push(...top);
+    if (slot.block.id === 'hero') list.push(...top);
     // пустое, пока совета нет: пустой блок места не занимает
-    if (i === adviceAt) nodes.push(<div key="weather-advice" data-home-block="weather-advice" ref={setAdviceSlot} />);
+    if (slot.block.id === adviceAfter) list.push(<div key="weather-advice" data-home-block="weather-advice" ref={setAdviceSlot} />);
   });
 
   return (
     <HideAmountsProvider>
       <InstallHint className="mb-2" />
       <PageHeader title="Главная" className={HEADER_CLASS} />
-      <div data-home-grid className="stagger" {...longPress}>
-        {nodes}
-      </div>
+      {columns ? (
+        <div data-wide data-columns className="grid grid-cols-2 items-start gap-5" {...longPress}>
+          <div data-home-grid data-col="main" className="stagger min-w-0">
+            {nodes.main}
+          </div>
+          <div data-home-grid data-col="aside" className="stagger min-w-0">
+            {nodes.aside}
+          </div>
+        </div>
+      ) : (
+        <div data-home-grid className="stagger" {...longPress}>
+          {nodes.main}
+        </div>
+      )}
       {slots.length === 0 && (
         <EmptyState icon="home" title="На главной пусто" text="Все блоки скрыты. Верните нужные — это занимает пару касаний." className="py-8" />
       )}

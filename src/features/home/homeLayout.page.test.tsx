@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubWideScreen } from '@/components/__fixtures__/wideScreen';
 import { act, findByRole, fire, screen, user, waitFor } from '@/components/testUtils';
 import type { Store } from '@/db';
 import { parseHome, stringifyHome, type HomeItem } from '@/domain/homeLayout';
@@ -670,5 +671,34 @@ describe('настройка главной', () => {
     expect(currentSearch()).toBe('');
     await waitFor(() => expect(blockIds()).not.toContain('weather'));
     expect(blockIds()).toContain('rates');
+  });
+});
+
+describe('главная на широком экране', () => {
+  const column = (side: string) =>
+    Array.from(document.querySelectorAll<HTMLElement>(`[data-col="${side}"] > [data-home-block]`)).map((el) => el.dataset['homeBlock']);
+
+  it('две колонки: слева итог и операции, справа кошельки и планы; порядок внутри колонок — из раскладки', async () => {
+    stubWideScreen();
+    await openHome();
+    expect(column('main')).toEqual(['hero', 'first', 'templates', 'attention', 'missed', 'recent', 'monthly']);
+    expect(column('aside')).toEqual(['wallets', 'weekly', 'save', 'trip', 'daily', 'rates', 'weather', 'weather-advice', 'budgets', 'upcoming']);
+  });
+
+  it('свой порядок сохраняется внутри колонки', async () => {
+    stubWideScreen();
+    const items = defaultHome();
+    const order = ['budgets', 'recent', 'hero', 'wallets'];
+    await openHome({ home: [...order.map((id) => items.find((i) => i.id === id)!), ...items.filter((i) => !order.includes(i.id))] });
+    expect(column('main').slice(0, 3)).toEqual(['recent', 'hero', 'first']);
+    expect(column('aside').slice(0, 2)).toEqual(['budgets', 'wallets']);
+  });
+
+  it('справа показывать нечего — главная остаётся одним столбцом', async () => {
+    stubWideScreen();
+    const only = new Set(['hero', 'recent']);
+    await openHome({ home: defaultHome().map((i) => (only.has(i.id) ? i : { ...i, off: true as const })) });
+    expect(document.querySelector('[data-columns]')).toBeNull();
+    expect(blockIds()).toEqual(['hero', 'first', 'recent']);
   });
 });
