@@ -36,8 +36,8 @@ const KINDS: readonly SegmentOption<TxKind>[] = [
  * комиссия живёт внутри того же AmountInput, и её поле и кнопки не должны меняться. Шрифт суммы уменьшает сам AmountInput (compact).
  */
 const COMPACT_KEYPAD =
-  '[@media(min-height:701px)_and_(max-height:800px)]:[&_[data-pad]_button]:!min-h-[46px] ' +
-  '[@media(min-height:701px)_and_(max-height:800px)]:[&_[data-amount-card]_.items-baseline]:!py-1 [@media(min-height:701px)_and_(max-height:800px)]:!gap-3 ' +
+  '[@media(min-height:701px)_and_(max-height:830px)]:[&_[data-pad]_button]:!min-h-[46px] ' +
+  '[@media(min-height:701px)_and_(max-height:830px)]:[&_[data-amount-card]_.items-baseline]:!py-1 [@media(min-height:701px)_and_(max-height:830px)]:!gap-3 ' +
   '[@media(max-height:700px)]:[&_[data-pad]_button]:!min-h-[44px] [@media(max-height:700px)]:[&_[data-op]]:!h-10 [@media(max-height:700px)]:!gap-1 ' +
   '[@media(max-height:700px)]:[&_[data-amount-card]_.items-baseline]:!py-0';
 
@@ -47,6 +47,8 @@ export interface TxFormFieldsProps {
   wallets: readonly LocalRow<Wallet>[];
   /** Категории нужного вида, уже упорядоченные: самые частые первыми. */
   categories: readonly ChipOption[];
+  /** Новая операция: частые категории полоской над суммой (см. QuickCategories); в правке полоски нет. */
+  quickCategories?: readonly ChipOption[];
   /** Кнопка справа от переключателя вида (например, «Продиктовать операции»): не удлиняет форму. */
   kindAction?: ReactNode;
   /** Новая операция: что сказано про категорию (см. ContextRow). */
@@ -106,7 +108,7 @@ function SideButton({
 }
 
 /** Поля операции: вид, сумма, категория или перевод, кошелёк, дата, заметка. Состояние — в контроллере. */
-export function TxFormFields({ c, wallets, categories, kindAction, categoryState, onCategorySkip, onSubmit, onSaveTemplate, noteSuggestions, onPickNote, noteTags, onOpenPurchases, purchasesCount = 0, amountLocked = false, purchasesSummary, balances }: TxFormFieldsProps) {
+export function TxFormFields({ c, wallets, categories, quickCategories, kindAction, categoryState, onCategorySkip, onSubmit, onSaveTemplate, noteSuggestions, onPickNote, noteTags, onOpenPurchases, purchasesCount = 0, amountLocked = false, purchasesSummary, balances }: TxFormFieldsProps) {
   const { form, errors } = c;
   const isTransfer = form.kind === 'transfer';
   const noteLength = form.note.trim().length;
@@ -169,7 +171,7 @@ export function TxFormFields({ c, wallets, categories, kindAction, categoryState
   };
 
   return (
-    <div className="flex flex-col gap-3 md:gap-5">
+    <div className="flex flex-col gap-3 md:[@media(min-height:861px)]:gap-5 [@media(max-height:790px)]:!gap-2">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <Segmented
@@ -188,11 +190,12 @@ export function TxFormFields({ c, wallets, categories, kindAction, categoryState
       </div>
 
       {/* Кошелёк и дата видны над клавиатурой: человек всегда знает, куда запишется операция */}
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 [@media(max-height:790px)]:gap-2">
         <ContextRow
           c={c}
           wallets={wallets}
           categories={isTransfer ? [] : categories}
+          {...(quickCategories ? { quickCategories } : {})}
           categoryState={categoryState}
           onCategorySkip={onCategorySkip}
           onPicked={focusAmount}
