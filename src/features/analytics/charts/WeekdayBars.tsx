@@ -55,17 +55,20 @@ export function WeekdayBars({ points, base }: { points: readonly WeekdayPoint[];
           </>
         )}
       </p>
-      <table className="sr-only">
-        <caption>Средний расход по дням недели</caption>
-        <tbody>
-          {points.map((p) => (
-            <tr key={p.weekday}>
-              <th scope="row">{WEEKDAYS_SHORT_MON_FIRST[p.weekday]}</th>
-              <td>{formatMinor(p.avgMinor, base)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {/* sr-only на обёртке: высоту самой таблицы «1px» не ограничивает, и внизу страницы оставалась пустота */}
+      <div className="sr-only">
+        <table>
+          <caption>Средний расход по дням недели</caption>
+          <tbody>
+            {points.map((p) => (
+              <tr key={p.weekday}>
+                <th scope="row">{WEEKDAYS_SHORT_MON_FIRST[p.weekday]}</th>
+                <td>{formatMinor(p.avgMinor, base)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

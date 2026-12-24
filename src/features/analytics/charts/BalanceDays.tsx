@@ -61,17 +61,20 @@ export function BalanceDays({ days, base }: { days: readonly CalendarDay[]; base
         <span>{shortDay(first.date)}</span>
         <span>{shortDay(last.date)}</span>
       </div>
-      <table className="sr-only">
-        <caption>Деньги на руках по дням</caption>
-        <tbody>
-          {days.map((x) => (
-            <tr key={x.date}>
-              <th scope="row">{x.date}</th>
-              <td>{formatMinor(x.balanceMinor, base)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {/* sr-only на обёртке: высоту самой таблицы «1px» не ограничивает, и внизу страницы оставалась пустота */}
+      <div className="sr-only">
+        <table>
+          <caption>Деньги на руках по дням</caption>
+          <tbody>
+            {days.map((x) => (
+              <tr key={x.date}>
+                <th scope="row">{x.date}</th>
+                <td>{formatMinor(x.balanceMinor, base)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

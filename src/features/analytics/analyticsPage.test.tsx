@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubWideScreen } from '@/components/__fixtures__/wideScreen';
 import { act, findByRole, screen, user, waitFor } from '@/components/testUtils';
 import type { Store } from '@/db';
 import { formatMinor } from '@/domain/money';
@@ -25,6 +26,7 @@ beforeEach(pinToday);
 afterEach(() => {
   unpinToday();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
@@ -793,5 +795,48 @@ describe('экран «Аналитика»: куда уходят деньги'
     expect(section()).not.toBeNull();
     await user.click(screen.getByRole('button', { name: 'Предыдущий месяц' }));
     await waitFor(() => expect(section()).toBeNull()); // в сентябре у этих данных расходов нет
+  });
+});
+
+describe('«Аналитика» на широком экране: две колонки', () => {
+  const titles = (root: ParentNode | null) => Array.from(root?.querySelectorAll('h2') ?? []).map((h) => norm(h.textContent));
+  const column = (side: string) => document.querySelector(`[data-col="${side}"]`);
+
+  it('«Обзор»: слева итог, фильтр и списки трат, справа графики', async () => {
+    stubWideScreen();
+    await openPage();
+    const main = column('main');
+    expect(main?.querySelector('[data-testid="analytics-summary"]')).not.toBeNull();
+    // фильтр стоит в одной колонке с обоими списками, которые он сужает
+    expect(main?.textContent).toContain('Фильтры');
+    expect(titles(main)).toEqual(expect.arrayContaining(['Категории: сравнение с прошлым месяцем', 'Самые крупные расходы']));
+    expect(titles(column('aside'))).toEqual(expect.arrayContaining(['Доходы и расходы по месяцам', 'В какие дни недели вы тратите']));
+  });
+
+  it('вкладки остаются теми же элементами: с клавиатуры фокус при переключении не теряется', async () => {
+    stubWideScreen();
+    await openPage();
+    const group = screen.getByRole('radiogroup', { name: 'Раздел аналитики' });
+    await user.click(screen.getByRole('radio', { name: 'Периоды' }));
+    await waitFor(() => expect(tid('period-controls')).not.toBeNull());
+    expect(screen.getByRole('radiogroup', { name: 'Раздел аналитики' })).toBe(group);
+    await user.click(screen.getByRole('radio', { name: 'Календарь' }));
+    expect(screen.getByRole('radiogroup', { name: 'Раздел аналитики' })).toBe(group);
+  });
+
+  it('«Периоды»: итог и расходы слева, доходы и месяцы справа', async () => {
+    stubWideScreen();
+    await openPage({ path: '/analytics?tab=periods' });
+    await waitFor(() => expect(column('main')).not.toBeNull());
+    expect(titles(column('main'))).toContain('Расходы по категориям');
+    expect(titles(column('aside'))).toContain('По месяцам');
+  });
+
+  it('«Календарь»: итог и график слева, настройки и дни справа', async () => {
+    stubWideScreen();
+    await openPage({ path: '/analytics?tab=calendar' });
+    await waitFor(() => expect(column('main')).not.toBeNull());
+    expect(titles(column('main'))).toEqual(['Деньги на руках по дням']);
+    expect(titles(column('aside'))).toEqual(['Что будет по дням']);
   });
 });

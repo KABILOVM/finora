@@ -1,3 +1,4 @@
+import { useWideScreen } from '@/components/Columns';
 import { Field, inputClasses, TextInput } from '@/components/Field';
 import { IconButton } from '@/components/IconButton';
 import { Segmented, type SegmentOption } from '@/components/Segmented';
@@ -42,8 +43,13 @@ export interface PeriodControlsProps {
   dateError?: string | null;
 }
 
-/** Выбор периода (год, квартал, свои даты) и того, с чем сравнивать. Всё лежит в адресе (см. periodParams.ts). */
+/**
+ * Выбор периода (год, квартал, свои даты) и того, с чем сравнивать. Всё лежит в адресе (см. periodParams.ts). На широком экране своей
+ * коробки у блока нет: переключатели — ячейки сетки страницы (AnalyticsPage), вид периода стоит рядом с вкладками, сравнение — рядом с датами.
+ */
 export function PeriodControls({ selection: sel, onChange, today, dateError = null }: PeriodControlsProps) {
+  // на широком экране переключатель стоит вплотную к вкладкам страницы и одного с ними размера
+  const beside = useWideScreen();
   const now = defaultSelection(today);
   const set = (patch: Partial<PeriodSelection>) => onChange({ ...sel, ...patch });
   const cmp = effectiveCompare(sel.kind, sel.cmp);
@@ -53,8 +59,8 @@ export function PeriodControls({ selection: sel, onChange, today, dateError = nu
   const nextQuarterOk = nextQuarter.year < now.year || (nextQuarter.year === now.year && nextQuarter.quarter <= now.quarter);
 
   return (
-    <div className="mb-3 flex flex-col gap-3" data-testid="period-controls">
-      <Segmented ariaLabel="Вид периода" options={KINDS} value={sel.kind} onChange={(kind) => set({ kind })} />
+    <div className="mb-3 flex flex-col gap-3 xl:contents xl:[&>*]:mb-5" data-testid="period-controls">
+      <Segmented ariaLabel="Вид периода" options={KINDS} value={sel.kind} onChange={(kind) => set({ kind })} compact={beside} />
       {sel.kind === 'year' && (
         <Stepper
           text={`${sel.year} год`}

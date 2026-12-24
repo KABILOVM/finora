@@ -1,5 +1,7 @@
+import type { ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Card } from '@/components/Card';
+import { Columns, type ColumnsProps } from '@/components/Columns';
 import { EmptyState } from '@/components/EmptyState';
 import { FilterBar } from '@/components/filters/FilterBar';
 import type { FilterField } from '@/components/filters/filterState';
@@ -104,6 +106,9 @@ function Summary({ data }: { data: AnalyticsData }) {
 /** id категории в адресе: буквы, цифры, «-» и «_» (как у фильтров списка операций). */
 const CATEGORY_PARAM = /^[0-9A-Za-z_-]{1,64}$/;
 
+/** На широком экране — на обе колонки каркаса страницы. */
+const WIDE = 'xl:col-span-2';
+
 type Tab = 'overview' | 'calendar' | 'periods';
 const TABS = [
   { value: 'overview', label: 'Обзор' },
@@ -158,69 +163,66 @@ export default function AnalyticsPage() {
   const categories = useCategoryIndex();
   const netWorth = useNetWorth(today);
 
-  const header = <PageHeader title="Аналитика" />;
-  const tabs = <Segmented ariaLabel="Раздел аналитики" options={TABS} value={tab} onChange={(t) => setView({ tab: t })} compact className="mb-3" />;
-  const switcher = <MonthSwitcher month={month} max={currentMonth} onChange={(m) => setView({ month: m })} className="mb-3" />;
+  /**
+   * Общий каркас вкладок. На широком экране это сетка в две колонки: переключатели стоят парами, всё под ними — во всю ширину (`WIDE`).
+   * Вкладки у всех экранов на одном и том же месте разметки, поэтому при переключении с клавиатуры фокус не теряется.
+   */
+  const frame = (body: ReactNode) => (
+    <div data-wide className="xl:grid xl:grid-cols-2 xl:items-end xl:gap-x-5">
+      <PageHeader title="Аналитика" className={WIDE} />
+      <Segmented ariaLabel="Раздел аналитики" options={TABS} value={tab} onChange={(t) => setView({ tab: t })} compact className="mb-3 xl:mb-5" />
+      {body}
+    </div>
+  );
+  const switcher = <MonthSwitcher month={month} max={currentMonth} onChange={(m) => setView({ month: m })} className="mb-3 xl:mb-5" />;
 
   // «Периоды» тоже не зависят от месяца «Обзора»; их выбор (вид, год, даты) лежит в адресе рядом с tab=periods
   if (tab === 'periods') {
-    return (
-      <>
-        {header}
-        {tabs}
-        <PeriodsView
-          params={params}
-          today={today}
-          onChange={(sel) => {
-            const q = new URLSearchParams({ tab: 'periods' });
-            selectionToParams(sel, today).forEach((v, k) => q.set(k, v));
-            setParams(q, { replace: true });
-          }}
-        />
-      </>
+    return frame(
+      <PeriodsView
+        params={params}
+        today={today}
+        onChange={(sel) => {
+          const q = new URLSearchParams({ tab: 'periods' });
+          selectionToParams(sel, today).forEach((v, k) => q.set(k, v));
+          setParams(q, { replace: true });
+        }}
+      />,
     );
   }
 
   // Календарь не зависит от выбранного месяца и читает всё сам, поэтому не ждёт данных «Обзора»
   if (tab === 'calendar') {
-    return (
-      <>
-        {header}
-        {tabs}
+    return frame(
+      <div className={WIDE}>
         <CashCalendarView />
-      </>
+      </div>,
     );
   }
 
   if (data === undefined || categories === undefined) {
-    return (
+    return frame(
       <>
-        {header}
-        {tabs}
         {switcher}
-        <Loading />
-      </>
+        <div className={WIDE}>
+          <Loading />
+        </div>
+      </>,
     );
   }
   if (data === null) {
-    return (
-      <>
-        {header}
-        {tabs}
-        <p role="status" className="py-10 text-center text-muted">
-          Настройки ещё не загружены
-        </p>
-      </>
+    return frame(
+      <p role="status" className={`py-10 text-center text-muted ${WIDE}`}>
+        Настройки ещё не загружены
+      </p>,
     );
   }
   if ('overflow' in data) {
-    return (
+    return frame(
       <>
-        {header}
-        {tabs}
         {switcher}
-        <EmptyState icon="alert" title="Суммы слишком большие" text="Их не получилось сложить без потери точности. Проверьте данные." />
-      </>
+        <EmptyState icon="alert" title="Суммы слишком большие" text="Их не получилось сложить без потери точности. Проверьте данные." className={WIDE} />
+      </>,
     );
   }
 
@@ -238,41 +240,45 @@ export default function AnalyticsPage() {
         Только «{filterName}». Доли — от всех расходов месяца.
       </p>
     );
-  return (
-    <>
-      {header}
-      {tabs}
-      {switcher}
-      {empty ? (
-        <EmptyState icon="chart" title="Пока нечего анализировать" text="Внесите несколько расходов и доходов: здесь появятся сравнение месяцев, категории и дни недели." />
-      ) : (
-        // overflow-anchor: при листании месяцев график на месте удерживает сам MonthlyBars, вдвоём с браузером они сдвинули бы страницу дважды
-        <div className="stagger flex flex-col gap-4 [overflow-anchor:none]">
-          <Summary data={data} />
-          {hasPaceContent(data) && <PaceCard data={data} />}
-          <AnomaliesCard anomalies={data.anomalies} categories={data.categories} base={data.base} month={month} today={today} />
-          {filterFields.length > 0 && (
-            <FilterBar
-              title="Фильтр по категории"
-              fields={filterFields}
-              values={{ category: data.categoryFilter ?? '' }}
-              onChange={(v) => setView({ cat: v['category'] === undefined || v['category'] === '' ? null : v['category'] })}
-            />
-          )}
-          <Section id="analytics-categories" title="Категории: сравнение с прошлым месяцем">
-            {filterNote}
-            {data.deltas.length === 0 ? (
-              <p className="text-muted">
-                {filterName !== null
-                  ? `По категории «${filterName}» расходов в этом и прошлом месяце нет.`
-                  : data.compareDays === null
-                    ? 'Расходов по категориям в этом и прошлом месяце нет.'
-                    : 'В этом месяце расходов пока нет.'}
-              </p>
-            ) : (
-              <>
-                {data.categoryFilter === null && <SpendSplitBar deltas={data.deltas} categories={categories} totalMinor={data.through.expenseMinor} base={data.base} />}
-                <CategoryCompare
+  // Одним столбцом — сверху вниз; на широком экране слева итог и списки трат (их сужает фильтр), справа прогноз и графики
+  const blocks: ColumnsProps['blocks'] = [
+    { id: 'summary', side: 'main', node: <Summary data={data} /> },
+    hasPaceContent(data) && { id: 'pace', side: 'aside', node: <PaceCard data={data} /> },
+    {
+      id: 'anomalies',
+      side: 'aside',
+      node: <AnomaliesCard anomalies={data.anomalies} categories={data.categories} base={data.base} month={month} today={today} />,
+    },
+    filterFields.length > 0 && {
+      id: 'filter',
+      side: 'main',
+      node: (
+        <FilterBar
+          title="Фильтр по категории"
+          fields={filterFields}
+          values={{ category: data.categoryFilter ?? '' }}
+          onChange={(v) => setView({ cat: v['category'] === undefined || v['category'] === '' ? null : v['category'] })}
+        />
+      ),
+    },
+    {
+      id: 'categories',
+      side: 'main',
+      node: (
+        <Section id="analytics-categories" title="Категории: сравнение с прошлым месяцем">
+          {filterNote}
+          {data.deltas.length === 0 ? (
+            <p className="text-muted">
+              {filterName !== null
+                ? `По категории «${filterName}» расходов в этом и прошлом месяце нет.`
+                : data.compareDays === null
+                  ? 'Расходов по категориям в этом и прошлом месяце нет.'
+                  : 'В этом месяце расходов пока нет.'}
+            </p>
+          ) : (
+            <>
+              {data.categoryFilter === null && <SpendSplitBar deltas={data.deltas} categories={categories} totalMinor={data.through.expenseMinor} base={data.base} />}
+              <CategoryCompare
                 key={month}
                 deltas={data.deltas}
                 categories={categories}
@@ -281,32 +287,71 @@ export default function AnalyticsPage() {
                 totalMinor={data.through.expenseMinor}
                 compareDays={data.compareDays}
               />
-              </>
-            )}
-          </Section>
-          {data.where.wallet.length > 0 && (
-            <Section id="analytics-where" title="Куда уходят деньги">
-              <WhereMoneyGoes key={month} where={data.where} wallets={data.wallets} base={data.base} month={month} />
-            </Section>
+            </>
           )}
-          <Section id="analytics-top" title="Самые крупные расходы">
-            {filterNote}
-            {data.top.length === 0 ? (
-              <p className="text-muted">{filterName !== null ? `По категории «${filterName}» расходов в этом месяце нет.` : 'Расходов в этом месяце пока нет.'}</p>
-            ) : (
-              <TopExpensesList items={data.top} categories={categories} base={data.base} today={today} />
-            )}
-          </Section>
-          <Section id="analytics-months" title="Доходы и расходы по месяцам">
-            <MonthlyBars points={data.series} base={data.base} selected={data.month} onSelect={(m) => setView({ month: m })} />
-          </Section>
-          <Section id="analytics-weekdays" title="В какие дни недели вы тратите">
-            <WeekdayBars points={data.weekday} base={data.base} />
-          </Section>
-          {/* деньги в кошельках не зависят от выбранного месяца: отдельным блоком в конце, а не между помесячными */}
-          {netWorth && !('overflow' in netWorth) && <NetWorthCard data={netWorth} />}
+        </Section>
+      ),
+    },
+    data.where.wallet.length > 0 && {
+      id: 'where',
+      side: 'main',
+      node: (
+        <Section id="analytics-where" title="Куда уходят деньги">
+          <WhereMoneyGoes key={month} where={data.where} wallets={data.wallets} base={data.base} month={month} />
+        </Section>
+      ),
+    },
+    {
+      id: 'top',
+      side: 'main',
+      node: (
+        <Section id="analytics-top" title="Самые крупные расходы">
+          {filterNote}
+          {data.top.length === 0 ? (
+            <p className="text-muted">{filterName !== null ? `По категории «${filterName}» расходов в этом месяце нет.` : 'Расходов в этом месяце пока нет.'}</p>
+          ) : (
+            <TopExpensesList items={data.top} categories={categories} base={data.base} today={today} />
+          )}
+        </Section>
+      ),
+    },
+    {
+      id: 'months',
+      side: 'aside',
+      node: (
+        <Section id="analytics-months" title="Доходы и расходы по месяцам">
+          <MonthlyBars points={data.series} base={data.base} selected={data.month} onSelect={(m) => setView({ month: m })} />
+        </Section>
+      ),
+    },
+    {
+      id: 'weekdays',
+      side: 'aside',
+      node: (
+        <Section id="analytics-weekdays" title="В какие дни недели вы тратите">
+          <WeekdayBars points={data.weekday} base={data.base} />
+        </Section>
+      ),
+    },
+    // деньги в кошельках не зависят от выбранного месяца: отдельным блоком в конце, а не между помесячными
+    netWorth && !('overflow' in netWorth) && { id: 'net-worth', side: 'aside', node: <NetWorthCard data={netWorth} /> },
+  ];
+  return frame(
+    <>
+      {switcher}
+      {empty ? (
+        <EmptyState
+          icon="chart"
+          title="Пока нечего анализировать"
+          text="Внесите несколько расходов и доходов: здесь появятся сравнение месяцев, категории и дни недели."
+          className={WIDE}
+        />
+      ) : (
+        // overflow-anchor: при листании месяцев график на месте удерживает сам MonthlyBars, вдвоём с браузером они сдвинули бы страницу дважды
+        <div className={`[overflow-anchor:none] ${WIDE}`}>
+          <Columns blocks={blocks} className="stagger flex flex-col gap-4 xl:gap-5" />
         </div>
       )}
-    </>
+    </>,
   );
 }

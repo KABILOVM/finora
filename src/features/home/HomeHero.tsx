@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState, type CSSProperties } from 'react';
 import { ChartScrub } from '@/components/ChartScrub';
 import { Icon } from '@/components/Icon';
 import { Sheet } from '@/components/Sheet';
@@ -103,6 +103,13 @@ export function HomeHero({ total, base }: HomeHeroProps) {
 
   const hasNotes = total !== null && (total.approximate || total.entered.length > 0 || total.missing.length > 0 || total.stale.length > 0);
   const stale = total !== null && total.stale.length > 0;
+  // прошлый день считается назад по операциям, а среди них есть и те, что в валюте без курса: в итог она не вошла
+  const approximate = total !== null && (total.approximate || (pickedDay !== null && total.missing.length > 0));
+  // знаков в сумме: по ним и по ширине карточки выбирается размер цифр. Место под «≈» учтено сразу, чтобы под пальцем размер не прыгал
+  const amountLength =
+    total === null
+      ? 0
+      : Math.max(...[total.totalMinor, pickedMinor ?? 0].map((m) => formatMinor(m, base).length)) + (total.approximate || total.missing.length > 0 ? 2 : 0);
   const net = total && flow ? monthNet(flow.incomeMinor, flow.expenseMinor) : null;
 
   return (
@@ -175,12 +182,13 @@ export function HomeHero({ total, base }: HomeHeroProps) {
 
         {total ? (
           <>
-            {/* Размер цифр плавно уменьшается на узком экране: длинная сумма не должна уходить за край (и обрезаться). */}
-            <p data-testid="home-total-amount" className="hero-amount num-xl mt-2 text-[clamp(2rem,10.5vw,3.25rem)] font-extrabold">
-              {/* прошлый день считается назад по операциям, а среди них есть и те, что в валюте без курса: в итог она не вошла */}
-              {(total.approximate || (pickedDay !== null && total.missing.length > 0)) && <span title="Приблизительно: часть денег пересчитана по курсу">≈ </span>}
-              <HomeMoney minor={total.totalMinor} override={pickedMinor} currency={base} tone="none" animated />
-            </p>
+            {/* Размер цифр подстраивается под экран, а длинная сумма — ещё и под ширину карточки (.hero-fit в look.css): за край не уходит. */}
+            <div className="hero-fit" style={{ '--len': amountLength } as CSSProperties}>
+              <p data-testid="home-total-amount" className="hero-amount num-xl mt-2 text-[min(var(--hero-fit,9rem),clamp(2rem,10.5vw,3.25rem))] font-extrabold">
+                {approximate && <span title="Приблизительно: часть денег пересчитана по курсу">≈ </span>}
+                <HomeMoney minor={total.totalMinor} override={pickedMinor} currency={base} tone="none" animated />
+              </p>
+            </div>
             {flow && (
               <div className="hero-stats mt-4 flex flex-wrap gap-2">
                 <Stat testId="home-flow-income" icon="income" label="Доходы" index={0}>
