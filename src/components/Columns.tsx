@@ -29,11 +29,13 @@ export type ColumnSide = 'main' | 'aside';
 export interface ColumnBlock {
   id: string;
   side: ColumnSide;
+  /** На широком экране — первым в своей колонке, где бы блок ни стоял одним столбцом. */
+  lead?: boolean;
   node: ReactNode;
 }
 
 export interface ColumnsProps {
-  /** Блоки в том порядке, в каком они идут одним столбцом; внутри колонок порядок тот же. Пустые места (условие не выполнено) пропускаются. */
+  /** Блоки в том порядке, в каком они идут одним столбцом; внутри колонок порядок тот же (кроме `lead`). Пустые места (условие не выполнено) пропускаются. */
   blocks: readonly (ColumnBlock | false | null | undefined)[];
   /** Классы столбца (и каждой из двух колонок): отступы, появление. */
   className?: string;
@@ -47,8 +49,12 @@ export interface ColumnsProps {
 export function Columns({ blocks: all, className }: ColumnsProps) {
   const wide = useWideScreen();
   const blocks = all.filter((b): b is ColumnBlock => Boolean(b));
-  const main = blocks.filter((b) => b.side === 'main');
-  const aside = blocks.filter((b) => b.side === 'aside');
+  const of = (side: ColumnSide) => {
+    const own = blocks.filter((b) => b.side === side);
+    return [...own.filter((b) => b.lead), ...own.filter((b) => !b.lead)];
+  };
+  const main = of('main');
+  const aside = of('aside');
   const stack = (items: readonly ColumnBlock[]) => items.map((b) => <Fragment key={b.id}>{b.node}</Fragment>);
   if (!wide || main.length === 0 || aside.length === 0) return <div className={className}>{stack(blocks)}</div>;
   return (

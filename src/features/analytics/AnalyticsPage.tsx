@@ -240,7 +240,7 @@ export default function AnalyticsPage() {
         Только «{filterName}». Доли — от всех расходов месяца.
       </p>
     );
-  // Одним столбцом — сверху вниз; на широком экране слева итог и списки трат (их сужает фильтр), справа прогноз и графики
+  // Одним столбцом — сверху вниз; на широком экране слева итог и списки трат (их сужает фильтр), справа графики и прогноз
   const blocks: ColumnsProps['blocks'] = [
     { id: 'summary', side: 'main', node: <Summary data={data} /> },
     hasPaceContent(data) && { id: 'pace', side: 'aside', node: <PaceCard data={data} /> },
@@ -318,6 +318,8 @@ export default function AnalyticsPage() {
     {
       id: 'months',
       side: 'aside',
+      // над графиком в колонке ничего не меняет высоту: при выборе месяца он не уезжает из-под курсора
+      lead: true,
       node: (
         <Section id="analytics-months" title="Доходы и расходы по месяцам">
           <MonthlyBars points={data.series} base={data.base} selected={data.month} onSelect={(m) => setView({ month: m })} />

@@ -26,6 +26,15 @@ describe('Columns: один столбец или две колонки', () => 
     expect(document.querySelectorAll('.стопка')).toHaveLength(2);
   });
 
+  it('блок с пометкой lead открывает свою колонку, а одним столбцом стоит на обычном месте', () => {
+    const screen = stubWideScreen(false);
+    render(<Columns blocks={[...BLOCKS.slice(0, 3), { ...block('дни', 'aside'), lead: true }]} />);
+    expect(ids(document.body)).toEqual(['итог', 'темп', 'категории', 'дни']);
+    screen.set(true);
+    expect(ids(col('aside'))).toEqual(['дни', 'темп']);
+    expect(ids(col('main'))).toEqual(['итог', 'категории']);
+  });
+
   it('все блоки одной стороны — второй, пустой колонки нет', () => {
     stubWideScreen();
     render(<Columns blocks={BLOCKS.filter((b) => b.side === 'main')} />);
